@@ -1,0 +1,37 @@
+// How numbers and dates are shown
+import { fromKg, showHeight } from './lib/calc.js';
+import { dayKey, addDays } from './lib/plan.js';
+
+const KM_PER_MI = 1.609344;
+export const distUnit = u => (u === 'lb' ? 'mi' : 'km');
+export const fromKm = (km, u) => Math.round((u === 'lb' ? km / KM_PER_MI : km) * 100) / 100;
+export const toKm = (n, u) => (u === 'lb' ? n * KM_PER_MI : n);
+export const kg = (v, u) => `${fromKg(v, u)} ${u}`;
+export const height = showHeight;
+export const kcal = v => (v === null ? 'no calorie estimate' : `about ${(Math.round(v / 5) * 5).toLocaleString()} kcal`);
+export const mins = m => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`);
+export const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+export function day(ms) {
+  const key = dayKey(ms), today = dayKey(Date.now());
+  if (key === today) return 'Today';
+  if (key === addDays(today, -1)) return 'Yesterday';
+  const d = new Date(ms), recent = key > addDays(today, -7) && key < today;
+  return d.toLocaleDateString(undefined, recent ? { weekday: 'long' } : { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+}
+
+export function set(s, u) {
+  const parts = [];
+  if (s.kg && s.reps) parts.push(`${kg(s.kg, u)} × ${s.reps}`);
+  else if (s.kg) parts.push(kg(s.kg, u));
+  else if (s.reps) parts.push(plural(s.reps, 'rep'));
+  if (s.secs) parts.push(`${s.secs} s`);
+  if (s.mins) parts.push(`${s.mins} min`);
+  if (s.km) parts.push(`${fromKm(s.km, u)} ${distUnit(u)}`);
+  return parts.join(', ');
+}
+export const sets = (list, u) => list.map(s => set(s, u)).join(list.some(s => s.mins) ? '; ' : ', ');
+
+const BEST = { kg: kg, max: (v, u) => kg(v, u) + ' one-rep max', reps: v => plural(v, 'rep'), secs: v => `${v} s`, mins: v => `${v} min`, km: (v, u) => `${fromKm(v, u)} ${distUnit(u)}` };
+export const best = (b, u) => `${BEST[b.key](b.now, u)}, was ${BEST[b.key](b.was, u)}`;

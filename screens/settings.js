@@ -1,0 +1,124 @@
+import { EQUIPMENT } from '../lib/catalog.js';
+import { parseNum } from '../lib/calc.js';
+import { dayKey, addDays, mondayOf, planEnd } from '../lib/plan.js';
+import { noPlan } from '../lib/store.js';
+import { readFile, exportBackup, exportWorkouts, importWorkouts, importProgram, shareOrDownload } from '../lib/files.js';
+import { h, button, field, text, number, select, seg, nav, back, icon, ask, toast } from '../ui.js';
+import * as show from '../format.js';
+import { profileForm } from './setup.js';
+
+export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const PLAN = { none: 'No plan', day: 'By day', order: 'In order' };
+const niceDate = key => new Date(key + 'T12:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+
+const filePicker = (label, look, onfile) => h('label', { class: 'file ' + look[0] }, look[1], h('input', { type: 'file', accept: '.json,application/json', 'aria-label': label, onchange: async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try { if (file.size > 2e7) throw new Error('This file is too large.'); await onfile(await file.text()); } catch (err) { toast(err.message); }
+} }));
+
+export function render(ctx) {
+  const s = ctx.state, p = s.profile;
+  return [
+    h('h1', null, 'Settings'),
+    h('div', { class: 'list' }, nav('#/profile', 'Profile', 'Name, age, sex, units, weekly goal'), nav('#/plan', 'My plan', PLAN[s.plan.kind]), nav('#/equipment', 'My equipment', p.equipment.map(e => EQUIPMENT[e]).join(', ') || 'None ticked'), nav('#/rest', 'Rest timer', p.rest ? `${p.rest} seconds` : 'Off')),
+    h('h2', null, 'Share with friends'),
+    h('div', { class: 'list' }, nav('#/share', 'Share my workouts', 'Send one or more of your workouts'), nav('#/import', 'Import a file', 'From a friend or your trainer')),
+    h('h2', null, 'For trainers'), h('div', { class: 'list' }, nav('#/programs', 'Client programs', 'Build schedules to send to clients')),
+    h('h2', null, 'My data'),
+    h('div', { class: 'list' },
+      h('button', { type: 'button', onclick: async () => { if (await shareOrDownload(`workout-backup-${dayKey(Date.now())}.json`, exportBackup(s))) { ctx.save(d => { d.lastBackup = Date.now(); }); ctx.refresh(); } } }, h('div', { class: 'grow' }, 'Back up everything', h('div', { class: 'm' }, s.lastBackup ? 'Last backup: ' + show.day(s.lastBackup) : 'No backup yet')), icon('next', 18)),
+      filePicker('Restore a backup', ['', h('div', { class: 'grow' }, 'Restore a backup', h('div', { class: 'm' }, 'Replaces what is on this phone'))], async content => {
+        const file = readFile(content, ctx.catalog.ids);
+        if (file.type !== 'backup') throw new Error('This is a workout file, not a backup. Use Import a file instead.');
+        if (!(await ask(`Replace everything on this phone with this backup? It has ${show.plural(file.state.sessions.length, 'logged workout')} and ${show.plural(file.state.workouts.length, 'saved workout')}.`, 'Restore'))) return;
+        if (ctx.save(d => { Object.assign(d, file.state); d.profile.done = true; })) { ctx.go('home'); toast('Backup restored.'); }
+      })),
+    h('p', { class: 'm gap' }, 'Everything is stored only on this phone. Make a backup about once a month.'),
+    h('p', { class: 'm gap' }, 'Exercises and photos: free-exercise-db (public domain). Calories: Compendium of Physical Activities.'),
+  ];
+}
+
+export function profile(ctx) {
+  const form = profileForm(ctx.state, {});
+  return [back('#/settings', 'Settings'), h('h1', null, 'Profile'), form.el, button('Save', () => { const change = form.read(); if (change && ctx.save(change)) { ctx.go('settings'); toast('Saved.'); } }, 'btn', { style: 'margin-top:26px' })];
+}
+
+export function equipment(ctx) {
+  return [back('#/settings', 'Settings'), h('h1', null, 'My equipment'), h('p', { class: 'm', style: 'margin-bottom:14px' }, 'Tick what you have at home. Choose "My equipment" when adding exercises to see what fits.'),
+    h('div', { class: 'list' }, Object.entries(EQUIPMENT).map(([id, name]) => h('label', { class: 'row' }, name, h('input', { type: 'checkbox', checked: ctx.state.profile.equipment.includes(id), onchange: e => { const on = e.target.checked; ctx.save(s => { s.profile.equipment = s.profile.equipment.filter(x => x !== id).concat(on ? id : []); }); } }))))];
+}
+
+export function rest(ctx) {
+  const input = number({ value: ctx.state.profile.rest, inputmode: 'numeric', maxlength: 4 });
+  return [back('#/settings', 'Settings'), h('h1', null, 'Rest timer'), field('Seconds between sets', input), h('p', { class: 'm', style: 'margin:10px 0 18px' }, 'Use 0 to turn it off. A workout can set its own rest for each exercise. Keep the app open to see the timer; it cannot alert you when the phone is locked.'),
+    button('Save', () => { const n = parseNum(input.value); if (n === null || n > 3600) return toast('Enter 0 to 3600 seconds.'); ctx.save(s => { s.profile.rest = Math.round(n); }); ctx.go('settings'); })];
+}
+
+export function plan(ctx) {
+  const s = ctx.state, p = s.plan, options = s.workouts.map(w => [w.id, w.name]), end = planEnd(p);
+  const change = fn => { ctx.save(d => fn(d.plan)); ctx.refresh(); };
+  const nameOf = id => s.workouts.find(w => w.id === id)?.name ?? 'Deleted workout';
+  const move = (i, to) => change(q => { const now = q.order[q.next]; q.order.splice(to, 0, ...q.order.splice(i, 1)); q.next = Math.max(0, q.order.indexOf(now)); });
+  return [
+    back('#/settings', 'Settings'), h('h1', null, 'My plan'),
+    p.start && h('div', { class: 'card', style: 'margin-bottom:14px' }, h('p', { style: 'margin-bottom:12px' }, `You are using a program: starts ${niceDate(p.start)}${end ? `, last day ${niceDate(addDays(end, -1))}` : ''}.`),
+      button('Go back to my own plan', () => { ctx.save(d => { d.plan = d.previousPlan ?? noPlan(); d.previousPlan = null; }); ctx.refresh(); }, 'btn soft')),
+    !p.start && seg('Plan', Object.entries(PLAN), p.kind, v => change(q => { q.kind = v; })),
+    h('p', { class: 'm', style: 'margin:10px 2px 16px' }, { none: 'Pick any workout, any time.', day: 'Each day has a workout or rest.', order: 'Moves to the next workout only after you finish one, so a missed day never skips anything.' }[p.kind]),
+    p.kind !== 'none' && !options.length && h('p', { class: 'card' }, 'Create a workout first: Home, Start workout, Create new workout.'),
+    p.kind === 'day' && options.length > 0 && h('div', { class: 'list' }, DAYS.map((d, i) => h('label', { class: 'row' }, h('span', { class: 'grow' }, d), select([['', 'Rest'], ...options], p.days[i] ?? '', { id: 'day-' + i, style: 'width:62%', onchange: e => { const v = e.target.value || null; change(q => { q.days[i] = v; }); } })))),
+    p.kind === 'order' && options.length > 0 && [
+      p.order.length > 0 && h('div', { class: 'list', style: 'margin-bottom:14px' }, p.order.map((id, i) => h('div', { class: 'row' }, h('div', { class: 'grow' }, `${i + 1}. ${nameOf(id)}`, i === p.next && h('div', { class: 'm' }, 'Next')),
+        i > 0 && button('Up', () => move(i, i - 1), 'link', { id: `up-${i}`, 'aria-label': `Move ${nameOf(id)} up` }), i < p.order.length - 1 && button('Down', () => move(i, i + 1), 'link', { id: `down-${i}`, 'aria-label': `Move ${nameOf(id)} down` }),
+        h('button', { type: 'button', class: 'icon', 'aria-label': `Remove ${nameOf(id)}`, onclick: () => change(q => { q.order.splice(i, 1); if (i < q.next || q.next >= q.order.length) q.next = Math.max(0, q.next - 1); }) }, icon('close', 18))))),
+      field('Add a workout to the order', select([['', 'Choose'], ...options], '', { id: 'add-order', onchange: e => { const v = e.target.value; if (v) change(q => { q.order.push(v); }); } })),
+    ],
+  ];
+}
+
+export function share(ctx) {
+  const s = ctx.state, picked = new Set(s.workouts.map(w => w.id)), label = text({ value: s.profile.name });
+  if (!s.workouts.length) return [back('#/settings', 'Settings'), h('h1', null, 'Share my workouts'), h('p', { class: 'card' }, 'You have no saved workouts yet. Create one from Home, Start workout.')];
+  return [
+    back('#/settings', 'Settings'), h('h1', null, 'Share my workouts'),
+    h('div', { class: 'list' }, s.workouts.map(w => h('label', { class: 'row' }, h('span', { class: 'grow' }, w.name, h('span', { class: 'm', style: 'display:block' }, show.plural(w.items.length, 'exercise'))), h('input', { type: 'checkbox', checked: true, onchange: e => (e.target.checked ? picked.add(w.id) : picked.delete(w.id)) })))),
+    h('div', { class: 'gap' }, field('From (shown to the other person)', label)),
+    h('p', { class: 'm gap' }, 'The file holds these workouts only. Your history and body data stay on your phone.'),
+    h('div', { class: 'gap' }, button('Make file', async () => { if (!picked.size) return toast('Tick at least one workout.'); await shareOrDownload('workouts.json', exportWorkouts(ctx.state, [...picked], label.value.trim())); })),
+  ];
+}
+
+export function importFile(ctx) {
+  const area = h('div');
+  const done = message => { ctx.go('home'); toast(message); };
+  function workouts(file) {
+    const picked = new Set(file.workouts.keys()), add = button('', () => { if (!picked.size) return toast('Tick at least one workout.'); if (ctx.save(s => importWorkouts(s, file, [...picked].sort((a, b) => a - b)))) { ctx.go('choose'); toast('Added to your workouts.'); } });
+    const count = () => { add.textContent = `Add ${show.plural(picked.size, 'workout')}`; };
+    count();
+    area.replaceChildren(h('h2', null, file.label ? 'Workouts from ' + file.label : 'In this file'),
+      h('div', { class: 'list' }, file.workouts.map((w, i) => h('label', { class: 'row' }, h('span', { class: 'grow' }, w.name, h('span', { class: 'm', style: 'display:block' }, show.plural(w.items.length, 'exercise'))), h('input', { type: 'checkbox', checked: true, onchange: e => { e.target.checked ? picked.add(i) : picked.delete(i); count(); } })))),
+      h('p', { class: 'm', style: 'margin:12px 2px' }, 'These are added to your workouts. Nothing is replaced.'), add);
+  }
+  function program(file) {
+    const today = dayKey(Date.now()), monday = today === mondayOf(today) ? addDays(today, 7) : addDays(mondayOf(today), 7);
+    let start = monday;
+    const other = h('input', { type: 'date', min: today, value: monday, 'aria-label': 'Start date', hidden: true, style: 'margin-top:10px', onchange: e => { start = e.target.value; } });
+    const apply = asPlan => { if (asPlan && (!start || start < today)) return toast('Choose today or a later date.'); if (ctx.save(s => importProgram(s, file, { start, asPlan }))) done(asPlan ? 'Program added as your plan.' : 'Workouts added.'); };
+    area.replaceChildren(h('h2', { style: 'font-size:28px' }, file.name), h('p', { class: 'm', style: 'font-size:16px;margin-bottom:12px' }, `${file.weeks} week program${file.from ? ' from ' + file.from : ''}`),
+      file.message ? h('p', { class: 'card', style: 'white-space:pre-wrap' }, file.message) : '',
+      h('h2', null, 'Each week'), h('div', { class: 'list' }, file.days.map((d, i) => h('div', { class: 'row' }, DAYS[i], h('span', { class: d === null ? 'm' : 'right' }, d === null ? 'Rest' : file.workouts[d].name)))),
+      h('h2', null, 'Start on'), seg('Start on', [['today', 'Today'], ['monday', 'Next Monday'], ['other', 'Other day']], 'monday', v => { other.hidden = v !== 'other'; start = v === 'today' ? today : v === 'monday' ? monday : other.value; }), other,
+      button('Use as my plan', () => apply(true), 'btn', { style: 'margin-top:20px' }), button('Only save the workouts', () => apply(false), 'btn soft gap'),
+      h('p', { class: 'm gap' }, 'Your workouts and history stay as they are. Your current plan is paused, and you can switch back in Settings, My plan.'));
+  }
+  return [
+    back('#/settings', 'Settings'), h('h1', null, 'Import a file'),
+    filePicker('Choose a file', ['btn', 'Choose a file'], content => {
+      const file = readFile(content, ctx.catalog.ids);
+      if (file.type === 'backup') throw new Error('This is a full backup. Use Restore a backup in Settings instead.');
+      file.type === 'program' ? program(file) : workouts(file);
+    }),
+    h('p', { class: 'm gap' }, 'Save the file from your message or email first, then choose it here.'), area,
+  ];
+}

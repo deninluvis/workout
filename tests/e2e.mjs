@@ -24,12 +24,13 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 async function person(opts = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true, ...opts });
   if (!shots) await context.route('https://raw.githubusercontent.com/**', r => r.fulfill({ body: PIXEL, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }));
+  context.setDefaultTimeout(4000);
   const page = await context.newPage();
   page.on('pageerror', e => problems.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET/.test(m.text())) problems.push(m.text()); });
   await page.goto(url);
   const b = (name, o = {}) => page.getByRole('button', { name, exact: true, ...o });
-  return { context, page, b, text: () => page.locator('body').innerText(), tab: n => page.getByRole('link', { name: n, exact: true }).click(),
+  return { context, page, b, text: () => page.locator('body').innerText(), tab: n => page.locator('#tabs').getByRole('link', { name: n, exact: true }).click(),
     shot: async n => { if (shots) { mkdirSync(shots, { recursive: true }); await page.waitForTimeout(700); await page.screenshot({ path: path.join(shots, n + '.png') }); } } };
 }
 async function setup(p, name, kg = '75', cm = '178') {
@@ -52,6 +53,7 @@ const tests = {
     await has(p, /Good (morning|afternoon|evening|night), Alex/, '23.7', '59 to 79 kg');
     const q = await person(); await q.b('Skip for now').click();
     await has(q, /^Good (morning|afternoon|evening|night)$/); assert.ok(!(await q.text()).includes('BMI\n'));
+    const lb = await person(); await lb.b('lb, ft').click(); await setup(lb, 'Lee', '165', "5'10"); await has(lb, '165 lb'); await lb.tab('Progress'); await lb.page.getByRole('link', { name: 'Body', exact: true }).click(); await has(lb, '165 lb', '5\'10"');
     const x = await person(); await setup(x, '<img src=x onerror=alert(1)>'); await has(x, /<img src=x/); assert.equal(await x.page.locator('img[src=x]').count(), 0);
     const y = await person(); await y.page.getByLabel('Weight').fill('900'); await y.b('Get started').click(); await has(y, /weight/i); assert.equal((await y.page.getByLabel('Your name').count()), 1);
   },
@@ -64,18 +66,18 @@ const tests = {
       await p.b('Add exercise').click(); await p.page.getByLabel('Search exercises').fill(n); await p.shot('03-picker');
       await p.page.getByRole('button', { name: new RegExp('^Add ' + n + '$') }).click();
     }
-    await p.page.getByLabel('Move Pushups').press('ArrowUp'); await p.shot('04-create');
+    await p.page.getByLabel('Move Pushups', { exact: true }).press('ArrowUp'); await p.shot('04-create');
     await p.b('Save workout').click(); await has(p, 'Home push day');
     const w = (await state(p)).workouts[0]; assert.deepEqual(w.items.map(i => i.ex), ['Pushups', 'Dumbbell_Bench_Press']);
     await p.b('Start Home push day').click();
     const kg = p.page.getByLabel('Dumbbell Bench Press set 1 kg'), reps = p.page.getByLabel('Dumbbell Bench Press set 1 reps');
     await kg.fill('22,5'); await reps.fill('10'); await p.b('Dumbbell Bench Press set 1 done').click();
     await has(p, 'Rest');
-    await p.page.reload(); await p.tab('Home'); await has(p, 'Workout in progress'); await p.b('Resume workout').click();
+    await p.page.reload(); await p.page.getByRole('link', { name: 'Home', exact: true }).click(); await has(p, 'Workout in progress'); await p.b('Resume workout').click();
     assert.equal(await kg.inputValue(), '22.5'); assert.equal(await p.b('Dumbbell Bench Press set 1 done').getAttribute('aria-pressed'), 'true');
     await p.b('Finish').click(); await has(p, 'How hard was it?');
-    await p.page.getByLabel('Minutes').fill('300'); await p.b('Save workout').click(); await has(p, /300 minutes/); await p.b('Cancel').click();
-    await p.page.getByLabel('Minutes').fill('48'); await p.shot('06-finish'); await p.b('Save workout').click();
+    await p.page.getByLabel('Minutes', { exact: true }).fill('300'); await p.b('Save workout').click(); await has(p, /300 minutes/); await p.b('Cancel').click();
+    await p.page.getByLabel('Minutes', { exact: true }).fill('48'); await p.shot('06-finish'); await p.b('Save workout').click();
     const s = (await state(p)).sessions[0]; assert.equal(s.mins, 48); assert.ok(s.kcal > 200); assert.equal(s.items.length, 1); assert.equal((await state(p)).active, null);
     // second time shows last numbers, and beating them is a best
     await seed(p, s => { s.sessions[0].start -= 864e5; });
@@ -113,7 +115,7 @@ const tests = {
     const p = await person(); await setup(p, 'Sam');
     const item = { ex: 'Pushups', sets: 3, reps: '10', secs: null, rest: 60 };
     await seed(p, (s, item) => { s.workouts = [{ id: 'a', name: 'Upper A', note: '', items: [item] }, { id: 'b', name: 'Lower A', note: '', items: [item] }]; s.body[0].kg = 60; }, item);
-    await p.tab('Settings'); await p.shot('11-settings'); await p.page.getByRole('link', { name: /Profile/ }).click(); await p.b('lb, ft').click(); assert.equal(await p.page.getByLabel('Your name').inputValue(), 'Sam');
+    await p.tab('Settings'); await p.shot('11-settings'); await p.page.getByRole('link', { name: /Profile/ }).click(); await p.b('lb, ft').click(); assert.equal(await p.page.getByLabel('Your name').inputValue(), 'Sam'); await p.b('Save').click();
     await p.tab('Home'); await has(p, '132.3 lb'); assert.equal((await state(p)).body[0].kg, 60);
     await p.tab('Settings'); await p.page.getByRole('link', { name: /Share my workouts/ }).click(); const file = await download(p, () => p.b('Make file').click());
     const q = await person(); await setup(q, 'Kim'); await q.tab('Settings'); await q.page.getByRole('link', { name: /Import a file/ }).click(); await q.page.getByLabel('Choose a file').setInputFiles(file);
@@ -126,7 +128,7 @@ const tests = {
   async 'trainer program reaches a client'() {
     const t = await person(); await setup(t, 'Sam'); const own = await state(t);
     await t.tab('Settings'); await t.page.getByRole('link', { name: /Client programs/ }).click(); await t.b('Create new program').click();
-    await t.page.getByLabel('Program name').fill('Beginner strength'); await t.page.getByLabel('Client').fill('Maya'); await t.page.getByLabel('Weeks').fill('6'); await t.page.getByLabel('Message to client').fill('Start light.');
+    await t.page.getByLabel('Program name').fill('Beginner strength'); await t.page.getByLabel('Client', { exact: true }).fill('Maya'); await t.page.getByLabel('Weeks').fill('6'); await t.page.getByLabel('Message to client').fill('Start light.');
     await t.page.getByLabel('Monday').selectOption({ label: 'Build a new workout' });
     await t.page.getByLabel('Workout name').fill('Full body A'); await t.b('Add exercise').click(); await t.page.getByLabel('Search exercises').fill('Bodyweight Squat'); await t.page.getByRole('button', { name: 'Add Bodyweight Squat', exact: true }).click(); await t.b('Save workout').click();
     for (const d of ['Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) await t.page.getByLabel(d).selectOption({ label: 'Full body A' });
@@ -143,7 +145,7 @@ const tests = {
     await p.tab('Settings'); await p.page.getByRole('link', { name: /My plan/ }).click(); await p.b('In order').click();
     for (const n of ['Day A', 'Day B']) await p.page.getByLabel('Add a workout to the order').selectOption({ label: n });
     await p.tab('Home'); await has(p, 'Day A'); await p.b('Start workout').click(); await p.shot('16-choose'); await p.b('Start Day A').click(); await p.b('Pushups set 1 done').click(); await p.b('Finish').click(); await p.b('Save workout').click(); await has(p, 'Day B');
-    await p.b('Start workout').click(); await p.b('Open Day B').click(); await p.b('Delete').click(); await p.b('Delete workout').click(); assert.deepEqual((await state(p)).plan.order, ['A']);
+    await p.b('Start workout').click(); await p.b('Open Day B').click(); await p.b('Delete').click(); await p.b('Delete workout').click(); await p.b('Open Day B').waitFor({ state: 'detached' }); assert.deepEqual((await state(p)).plan.order, ['A']);
   },
   async 'works offline'() {
     const p = await person(); await setup(p, 'Alex'); await p.page.evaluate(() => navigator.serviceWorker.ready); await p.page.reload(); await p.page.waitForTimeout(500);
@@ -156,7 +158,7 @@ const tests = {
 let failed = 0;
 for (const [name, fn] of Object.entries(tests)) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) continue;
-  try { await Promise.race([fn(), new Promise((_, no) => setTimeout(() => no(new Error('timed out')), 60000))]); if (problems.length) throw new Error('page errors: ' + problems.splice(0).join(' | ')); console.log('ok   ' + name); }
+  try { await Promise.race([fn(), new Promise((_, no) => setTimeout(() => no(new Error('timed out')), 40000))]); if (problems.length) throw new Error('page errors: ' + problems.splice(0).join(' | ')); console.log('ok   ' + name); }
   catch (e) { failed++; problems.length = 0; console.log(`FAIL ${name}\n     ${String(e.stack).split('\n').filter(l => !l.includes('node_modules')).slice(0, 14).join('\n     ')}`); }
 }
 await browser.close(); server.close();

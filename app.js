@@ -1,0 +1,67 @@
+import { createStore } from './lib/store.js';
+import { expirePlan } from './lib/plan.js';
+import { h, icon, toast } from './ui.js';
+import * as setup from './screens/setup.js';
+import * as home from './screens/home.js';
+import * as choose from './screens/choose.js';
+import * as log from './screens/log.js';
+import * as history from './screens/history.js';
+import * as progress from './screens/progress.js';
+import * as settings from './screens/settings.js';
+import * as programs from './screens/programs.js';
+
+// route: [screen, highlighted tab]
+const ROUTES = {
+  home: [home.render, 'home'], choose: [choose.render, 'home'], log: [log.render, null], finish: [log.finish, null],
+  history: [history.render, 'history'], session: [history.session, 'history'], progress: [progress.render, 'progress'], body: [progress.body, 'progress'],
+  settings: [settings.render, 'settings'], profile: [settings.profile, 'settings'], plan: [settings.plan, 'settings'], equipment: [settings.equipment, 'settings'],
+  rest: [settings.rest, 'settings'], share: [settings.share, 'settings'], import: [settings.importFile, 'settings'], programs: [programs.render, 'settings'],
+};
+const TABS = [['home', 'Home'], ['history', 'History'], ['progress', 'Progress'], ['settings', 'Settings']];
+const main = document.getElementById('app'), tabs = document.getElementById('tabs');
+
+const store = createStore(localStorage);
+store.onError(() => toast('Could not save. Your phone may be out of storage. Make a backup in Settings now, before closing the app.'));
+const [exercises, common] = await Promise.all(['data/exercises.json', 'data/common-workouts.json'].map(f => fetch(f).then(r => r.json())));
+const byId = new Map(exercises.map(e => [e.id, e]));
+
+const ctx = {
+  store,
+  get state() { return store.state; },
+  common: common.map(w => ({ ...w, items: w.items.map(([ex, sets, target, rest]) => ({ ex, sets, reps: typeof target === 'string' ? target : null, secs: typeof target === 'number' ? target : null, rest })) })),
+  catalog: {
+    ids: new Set(byId.keys()),
+    all: () => [...store.state.custom, ...exercises],
+    get: id => byId.get(id) ?? store.state.custom.find(e => e.id === id) ?? { id, name: 'Unknown exercise', kind: 'weight', equip: 'other', muscle: '', steps: [], img: [] },
+  },
+  kindOf: id => ctx.catalog.get(id).kind,
+  // Saves a change. Returns false when it was refused.
+  save(fn) { try { store.update(fn); return true; } catch (e) { toast(e.message); return false; } },
+  go(route) { if (location.hash === '#/' + route) draw(); else location.hash = '#/' + route; },
+  // Redraws in place, keeping scroll and focus
+  refresh() { const y = scrollY, id = document.activeElement?.id; draw(); scrollTo(0, y); if (id) document.getElementById(id)?.focus({ preventScroll: true }); },
+};
+
+let stop = null;
+function draw() {
+  const [name = '', ...params] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  const ready = store.state.profile.done;
+  const [render, tab] = !ready ? [setup.render, null] : ROUTES[name] ?? ROUTES.home;
+  stop?.(); stop = null;
+  main.replaceChildren(...[render(Object.assign(ctx, { onleave: fn => { stop = fn; } }), ...params)].flat(9).filter(Boolean));
+  tabs.hidden = !ready || tab === null;
+  tabs.replaceChildren(...TABS.map(([id, label]) => h('a', { href: '#/' + id, 'aria-current': id === tab && 'page' }, icon(id, 24), label)));
+}
+addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach(d => d.close()); draw(); scrollTo(0, 0); });
+addEventListener('storage', () => { store.reload(); if (!document.querySelector('dialog[open]')) ctx.refresh(); });
+
+const today = () => new Date().toDateString();
+let drawnOn = today();
+function checkDay() { if (expirePlan(structuredClone(store.state), Date.now())) ctx.save(s => { expirePlan(s, Date.now()); }); }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || drawnOn === today()) return;
+  drawnOn = today(); checkDay(); if (!document.querySelector('dialog[open]')) ctx.refresh();
+});
+checkDay();
+draw();
+navigator.serviceWorker?.register('sw.js').catch(() => {});
