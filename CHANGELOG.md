@@ -5,6 +5,7 @@
 - Settings now shows the app version, with a link to the full change log.
 - After an update, the app shows what's new, once.
 - Updates now install as one complete set, so an interrupted update cannot leave the app half changed.
+- Units now come before weight and height on the first screen.
 
 ## 1.0.0 (2026-12-24)
 

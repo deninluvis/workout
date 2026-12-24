@@ -17,10 +17,10 @@ export function profileForm(state, { body }) {
   const sex = select(SEX, p.sex ?? '');
   const el = [
     field('Your name', name),
+    h('h2', null, 'Units'), seg('Units', [['kg', 'kg, cm'], ['lb', 'lb, ft']], units, v => { units = v; hint(); }),
     body && h('div', { class: 'row gap' }, field('Weight', kg), field('Height', cm)),
     h('div', { class: 'row gap' }, field('Age', age), field('Sex (optional)', sex)),
     h('p', { class: 'm', style: 'margin-top:10px' }, 'Height, age and sex only improve the calorie estimate.'),
-    h('h2', null, 'Units'), seg('Units', [['kg', 'kg, cm'], ['lb', 'lb, ft']], units, v => { units = v; hint(); }),
     h('h2', null, 'Workouts per week'), seg('Workouts per week', [1, 2, 3, 4, 5, 6, 7].map(n => [n, String(n)]), goal, v => { goal = v; }),
   ];
   // Returns a function that applies the form, or null after explaining what is wrong
