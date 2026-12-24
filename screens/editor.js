@@ -1,6 +1,6 @@
 import { parseNum } from '../lib/calc.js';
 import { newId } from '../lib/store.js';
-import { h, button, field, text, number, icon, dialog, photo, sortable, toast } from '../ui.js';
+import { h, button, field, text, number, icon, dialog, photo, foot, sortable, toast } from '../ui.js';
 import { pickExercise } from './picker.js';
 
 export const blankWorkout = () => ({ id: newId(), name: '', note: '', items: [] });
@@ -29,7 +29,7 @@ export const editWorkout = (ctx, original) => {
           box(e.name + ' sets', 'Sets', item.sets, { inputmode: 'numeric', maxlength: 2 }, v => { item.sets = v; }),
           timed ? box(e.name + (e.kind === 'time' ? ' seconds' : ' minutes'), e.kind === 'time' ? 'Seconds' : 'Minutes', item.secs && (e.kind === 'time' ? item.secs : item.secs / 60), {}, v => { item.secs = v === '' ? null : (parseNum(v) ?? NaN) * (e.kind === 'time' ? 1 : 60); })
             : box(e.name + ' reps', 'Reps', item.reps, { inputmode: 'text', placeholder: '8-12', maxlength: 12 }, v => { item.reps = v || null; }),
-          box(e.name + ' rest', 'Rest (s)', item.rest, { inputmode: 'numeric', maxlength: 4, placeholder: String(ctx.state.profile.rest) }, v => { item.rest = v === '' ? null : parseNum(v) ?? NaN; })));
+          box(e.name + ' rest', 'Rest, sec', item.rest, { inputmode: 'numeric', maxlength: 4, placeholder: String(ctx.state.profile.rest) }, v => { item.rest = v === '' ? null : parseNum(v) ?? NaN; })));
     }));
     rows.hidden = !w.items.length;
   }
@@ -49,7 +49,7 @@ export const editWorkout = (ctx, original) => {
     close(w);
   }
   return [
-    h('div', { class: 'row' }, button('Cancel', leave, 'link'), button('Save', save, 'link')),
+    button('Cancel', leave, 'link'),
     h('h1', null, original.name ? 'Edit workout' : 'New workout'), field('Workout name', name),
     h('h2', null, 'Exercises'), rows,
     button('Add exercise', async () => {
@@ -60,7 +60,7 @@ export const editWorkout = (ctx, original) => {
       draw(); rows.lastElementChild.scrollIntoView({ block: 'nearest' });
     }, 'btn soft gap'),
     h('div', { class: 'gap' }, field('Note (optional)', note)),
-    h('div', { class: 'gap' }, button('Save workout', save)),
+    foot('Save workout', save),
   ];
 }, { full: true, dirty: () => JSON.stringify(current()) !== before });
 };

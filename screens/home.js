@@ -20,14 +20,13 @@ export function bmiScale(value) {
 function todayCard(ctx, now) {
   const s = ctx.state;
   if (s.active) return h('div', { class: 'card' }, h('div', { class: 'm' }, 'Workout in progress'), h('div', { class: 'n big' }, s.active.name), h('div', { class: 'gap' }, button('Resume workout', () => ctx.go('log'))));
-  const w = s.workouts.find(w => w.id === todaysWorkout(s, now)), past = w ? s.sessions.filter(x => x.workoutId === w.id) : [];
-  const usual = past.length ? `, usually ${show.mins(past.reduce((t, x) => t + x.mins, 0) / past.length)}` : '';
+  const w = s.workouts.find(w => w.id === todaysWorkout(s, now));
   const doneToday = s.sessions.some(x => dayKey(x.start) === dayKey(now) && (!w || x.workoutId === w.id));
   return h('div', { class: 'card' },
-    h('div', { class: 'm' }, doneToday && s.plan.kind !== 'order' ? 'Done today' : "Today's plan"),
+    h('div', { class: 'm' }, doneToday && s.plan.kind !== 'order' ? 'Done today' : w || s.plan.kind === 'day' ? "Today's plan" : 'Ready to train?'),
     h('div', { class: 'n big' }, w ? w.name : s.plan.kind === 'day' ? 'Rest day' : 'Pick any workout'),
-    w && h('div', { class: 'm' }, show.plural(w.items.length, 'exercise') + usual),
-    h('div', { class: 'gap' }, button('Start workout', () => ctx.go('choose'))));
+    w && h('div', { class: 'm' }, `${show.plural(w.items.length, 'exercise')}, ${show.time(s, w)}`),
+    h('div', { class: 'gap' }, w ? [button('Start workout', () => ctx.go('preview/' + encodeURIComponent(w.id))), button('Choose another', () => ctx.go('workouts'), 'btn soft gap')] : button('Choose a workout', () => ctx.go('workouts'))));
 }
 
 function weekCard(s, now) {
@@ -55,6 +54,7 @@ function bodyCard(ctx, now) {
       !facts.kg && h('p', { class: 'm' }, 'Log your weight to see calories' + (facts.cm ? ' and BMI.' : '. Add your height to see BMI.')),
       facts.kg && h('div', { class: 'row' }, value && h('div', null, h('div', { class: 'm' }, 'BMI'), h('div', { class: 'n big' }, value.toFixed(1))),
         h('div', { class: value && 'right' }, h('div', { class: 'n' }, show.kg(facts.kg, u)), change && h('div', { class: 'm' }, change))),
+      facts.kg && !facts.cm && h('p', { class: 'm', style: 'margin-top:6px' }, 'Add your height to see your BMI.'),
       value && adult && bmiScale(value),
       ((adult && value) || rest) && h('div', { class: 'row split' },
         adult && range && h('div', null, h('div', { class: 'n' }, `${range[0]} to ${range[1]} ${u}`), h('div', { class: 'm' }, 'healthy range, your height')),
@@ -66,7 +66,7 @@ function bodyCard(ctx, now) {
 export function render(ctx) {
   const now = Date.now(), s = ctx.state, top = latestBest(s, ctx.kindOf);
   return [
-    h('div', { class: 'm', style: 'font-size:16px' }, new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })),
+    h('div', { class: 'm', style: 'font-size:calc(16 * var(--px))' }, new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })),
     h('h1', null, greeting(new Date(now).getHours()) + (s.profile.name ? ', ' + s.profile.name : '')),
     todayCard(ctx, now),
     backupDue(s, now) && h('div', { class: 'card gap row' }, h('p', { class: 'grow' }, 'No backup for 30 days. Your log is only on this phone.'), button('Back up now', () => backUp(ctx), 'btn soft small')),

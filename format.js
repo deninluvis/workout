@@ -1,6 +1,6 @@
 // How numbers and dates are shown
 import { fromKg, showHeight } from './lib/calc.js';
-import { dayKey, addDays } from './lib/plan.js';
+import { dayKey, addDays, howLong } from './lib/plan.js';
 
 const KM_PER_MI = 1.609344;
 export const distUnit = u => (u === 'lb' ? 'mi' : 'km');
@@ -10,6 +10,7 @@ export const kg = (v, u) => `${fromKg(v, u)} ${u}`;
 export const height = showHeight;
 export const kcal = v => (v === null ? 'no calorie estimate' : `about ${(Math.round(v / 5) * 5).toLocaleString()} kcal`);
 export const mins = m => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`);
+export const time = (state, workout) => { const t = howLong(state, workout); return `${t.usual ? 'usually' : 'about'} ${mins(t.mins)}`; };
 export const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -47,5 +48,5 @@ export function doThis(text) {
 }
 export const sets = (list, u) => list.map(s => set(s, u)).join(list.some(s => s.mins) ? '; ' : ', ');
 
-const BEST = { kg: kg, max: (v, u) => kg(v, u) + ' one-rep max', reps: v => plural(v, 'rep'), secs: v => `${v} s`, mins: v => `${v} min`, km: (v, u) => `${fromKm(v, u)} ${distUnit(u)}` };
+const BEST = { kg: kg, max: (v, u) => kg(v, u) + ' estimated max', reps: v => plural(v, 'rep'), secs: v => `${v} s`, mins: v => `${v} min`, km: (v, u) => `${fromKm(v, u)} ${distUnit(u)}` };
 export const best = (b, u) => `${BEST[b.key](b.now, u)}, was ${BEST[b.key](b.was, u)}`;

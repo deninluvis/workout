@@ -1,5 +1,15 @@
 # Change log
 
+## 1.3.0 (2026-12-24)
+
+- New Workouts tab: your workouts, common ones and your plan in one place. History moved into Progress.
+- Adding an exercise: filter by body part and equipment, sort the list, and see well-known exercises first.
+- Home opens today's planned workout directly.
+- Profile and rest timer save by themselves.
+- It is clearer that a finished workout still needs saving.
+- Plainer words, larger tap areas, and text that follows your phone's text size.
+- Fixed: the days in This week did not line up.
+
 ## 1.2.0 (2026-12-24)
 
 - Workouts now guide you one set at a time: photos, what to do, one big button, then a rest countdown.

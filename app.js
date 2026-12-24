@@ -13,12 +13,13 @@ import * as programs from './screens/programs.js';
 
 // route: [screen, highlighted tab]
 const ROUTES = {
-  home: [home.render, 'home'], choose: [choose.render, 'home'], preview: [choose.preview, null], log: [log.render, null], exercises: [log.exercises, null], sets: [log.sets, null], finish: [log.finish, null],
-  history: [past.render, 'history'], session: [past.session, 'history'], progress: [progress.render, 'progress'], body: [progress.body, 'progress'],
-  settings: [settings.render, 'settings'], profile: [settings.profile, 'settings'], plan: [settings.plan, 'settings'], equipment: [settings.equipment, 'settings'],
+  home: [home.render, 'home'], workouts: [choose.render, 'workouts'], preview: [choose.preview, null], log: [log.render, null], exercises: [log.exercises, null], sets: [log.sets, null], finish: [log.finish, null],
+  history: [past.render, 'progress'], session: [past.session, 'progress'], progress: [progress.render, 'progress'], body: [progress.body, 'progress'],
+  settings: [settings.render, 'settings'], profile: [settings.profile, 'settings'], plan: [settings.plan, 'workouts'], equipment: [settings.equipment, 'settings'],
   rest: [settings.rest, 'settings'], share: [settings.share, 'settings'], import: [settings.importFile, 'settings'], programs: [programs.render, 'settings'],
 };
-const TABS = [['home', 'Home'], ['history', 'History'], ['progress', 'Progress'], ['settings', 'Settings']];
+// tab: [id, name, route it opens]
+const TABS = [['home', 'Home', 'home'], ['workouts', 'Workouts', 'workouts'], ['progress', 'Progress', 'history'], ['settings', 'Settings', 'settings']];
 const main = document.getElementById('app'), tabs = document.getElementById('tabs');
 
 const store = createStore(localStorage);
@@ -62,7 +63,7 @@ function draw() {
   stop?.(); stop = null;
   main.replaceChildren(...[render(Object.assign(ctx, { onleave: fn => { stop = fn; } }), ...params)].flat(9).filter(Boolean));
   tabs.hidden = !ready || tab === null;
-  tabs.replaceChildren(...TABS.map(([id, label]) => h('a', { href: '#/' + id, 'aria-current': id === tab && 'page' }, icon(id, 24), label)));
+  tabs.replaceChildren(...TABS.map(([id, label, route]) => h('a', { href: '#/' + route, 'aria-current': id === tab && 'page' }, icon(id, 24), label)));
   stayAwake();
 }
 let at = location.href;

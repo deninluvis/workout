@@ -115,3 +115,10 @@ test('a workout says roughly how long it takes', () => {
   assert.equal(p.aboutMins(w([3, null, 90], [3, null, 90], [3, null, 90], [3, null, 90], [3, null, 90], [2, null, 60]), 90), 35);
   assert.equal(p.aboutMins(w([1, 1800, 0]), 90), 30); assert.equal(p.aboutMins(w([1, 30, null]), 0), 5);
 });
+
+test('time taken uses the person\'s own average once there is one', () => {
+  const d = blank(), w = { id: 'w', name: 'Push', items: [{ sets: 3, secs: null, rest: 90 }] };
+  assert.deepEqual(p.howLong(d, w), { mins: 5, usual: false });
+  d.sessions = [{ ...session('a', '2026-12-01T10:00', [], 'w'), mins: 38 }, { ...session('b', '2026-12-02T10:00', [], 'w'), mins: 42 }, { ...session('c', '2026-12-02T10:00', [], 'x'), mins: 90 }];
+  assert.deepEqual(p.howLong(d, w), { mins: 40, usual: true });
+});

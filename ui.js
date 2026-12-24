@@ -28,7 +28,7 @@ export function foot(label, onclick, cls = 'btn big') {
   return h('div', { class: 'foot' }, b);
 }
 const PATHS = {
-  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', history: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18', progress: 'M4 19V5M4 19h16M7 15l4-4 3 2 5-6',
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', workouts: 'M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12', progress: 'M4 19V5M4 19h16M7 15l4-4 3 2 5-6',
   settings: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4M4 12h16', tick: 'M5 12l5 5L19 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18', move: 'M5 9h14M5 15h14',
 };
 export const icon = (name, size = 22) => svg('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d: PATHS[name] }));
@@ -42,15 +42,26 @@ export const seg = (label, options, value, onpick) => h('div', { class: 'seg', r
   options.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: e => {
     for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
     onpick(v);
+    e.currentTarget.dispatchEvent(new Event('change', { bubbles: true })); // so autosave() notices
   } }, t)));
+// Saves a settings form as it changes, also when leaving with the keyboard still open
+export function autosave(ctx, content, save) {
+  let typed = false;
+  const now = () => { typed = false; save(); };
+  ctx.onleave(() => { if (typed) now(); });
+  return h('div', { oninput: () => { typed = true; }, onchange: now }, content, h('p', { class: 'm', style: 'margin-top:20px' }, 'Changes save by themselves.'));
+}
 export const nav = (href, title, sub) => h('a', { href }, h('div', { class: 'grow' }, title, sub && h('div', { class: 'm' }, sub)), icon('next', 18));
 export const back = (href, label) => h('a', { class: 'link', href }, label);
 export const line = (title, sub, ...end) => h('div', { class: 'row' }, h('div', { class: 'grow' }, title, h('div', { class: 'm' }, sub)), ...end);
+// The pages under Progress
+export const progressTabs = at => h('div', { class: 'seg', style: 'margin-bottom:14px' }, [['history', 'History'], ['progress', 'Exercises'], ['body', 'Body']].map(([route, name]) => h('a', { href: '#/' + route, 'aria-current': at === route && 'page' }, name)));
 export const best = (t = 'Personal best') => h('span', { class: 'pb' }, t);
 
 export function photo(exercise, n = 0, alt = '') {
-  if (!exercise.img?.[n]) return h('div', { class: 'photo' });
-  return h('img', { class: 'photo', src: IMG_BASE + exercise.img[n], alt, loading: 'lazy', crossorigin: 'anonymous', width: 66, height: 50, onerror: e => e.target.replaceWith(h('div', { class: 'photo' })) });
+  const none = () => h('div', { class: 'photo none' }, icon('workouts'));
+  if (!exercise.img?.[n]) return none();
+  return h('img', { class: 'photo', src: IMG_BASE + exercise.img[n], alt, loading: 'lazy', crossorigin: 'anonymous', width: 66, height: 50, onerror: e => e.target.replaceWith(none()) });
 }
 
 // Back closes the top dialog, if there is one
@@ -91,7 +102,7 @@ export function dialog(title, build, { full = false, dirty = () => false } = {})
   });
 }
 export const ask = (message, yes, no = 'Cancel') => dialog(message, close => [
-  h('p', { style: 'font-size:18px;margin-bottom:18px' }, message),
+  h('p', { style: 'font-size:calc(18 * var(--px));margin-bottom:18px' }, message),
   button(yes, () => close(true)), button(no, () => close(false), 'btn soft gap'),
 ]).then(Boolean);
 

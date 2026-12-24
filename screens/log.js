@@ -9,7 +9,7 @@ import { pickExercise, exerciseInfo } from './picker.js';
 const EMPTY = { kg: null, reps: null, secs: null, mins: null, km: null, done: false };
 const FIELDS = { weight: ['kg', 'reps'], body: ['reps', 'kg'], time: ['secs'], cardio: ['mins', 'km'] };
 const NEEDED = { weight: 'reps', body: 'reps', time: 'secs', cardio: 'mins' };
-const unitOf = (key, kind, u) => ({ kg: kind === 'body' ? '+' + u : u, reps: 'reps', secs: 's', mins: 'min', km: show.distUnit(u) })[key];
+const unitOf = (key, kind, u) => ({ kg: u, reps: 'reps', secs: 's', mins: 'min', km: show.distUnit(u) })[key];
 const toShown = (key, v, u) => (v === null ? '' : key === 'kg' ? fromKg(v, u) : key === 'km' ? show.fromKm(v, u) : v);
 const toStored = (key, n, u) => (n === null ? null : key === 'kg' ? toKg(n, u) : key === 'km' ? show.toKm(n, u) : n);
 const metOf = ctx => id => (ctx.kindOf(id) === 'cardio' ? cardioMet(id) : null);
@@ -88,11 +88,11 @@ export function exerciseCard(ctx, find, index, { live, onsaved = () => {}, onrem
       commit({ done });
       ctx.refresh();
     } }, icon('tick'));
-    return h('div', { class: 'set' + (set.done ? ' done' : ''), style: fields.length === 1 && 'grid-template-columns:22px 1fr 48px' }, h('span', { class: 'n', style: 'font-size:20px' }, String(i + 1)),
+    return h('div', { class: 'set' + (set.done ? ' done' : ''), style: fields.length === 1 && 'grid-template-columns:22px 1fr 48px' }, h('span', { class: 'n', style: 'font-size:calc(20 * var(--px))' }, String(i + 1)),
       inputs.map((input, n) => h('div', { class: 'box' }, input, h('span', null, unitOf(fields[n], e.kind, u)))), tick);
   };
   return h('div', { class: 'card gap' },
-    h('div', { class: 'row' }, h('button', { type: 'button', class: 'grow', style: 'text-align:left;padding:0;font-weight:600;font-size:18px;min-height:44px', onclick: () => exerciseInfo(ctx, item.ex) }, e.name),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'grow', style: 'text-align:left;padding:0;font-weight:600;font-size:calc(18 * var(--px));min-height:44px', onclick: () => exerciseInfo(ctx, item.ex) }, e.name),
       h('button', { type: 'button', class: 'icon', 'aria-label': 'Remove ' + e.name, onclick: async () => {
         if (!flush()) return;
         if (item.sets.some(s => s.done) && !(await ask(`Remove ${e.name} and its sets?`, 'Remove'))) return;
@@ -100,6 +100,7 @@ export function exerciseCard(ctx, find, index, { live, onsaved = () => {}, onrem
       } }, icon('close', 18))),
     live && item.target && h('div', { class: 'm' }, 'Target: ' + item.target),
     last && h('div', { class: 'm' }, 'Last time: ' + show.sets(last, u)),
+    h('div', { class: 'set m', 'aria-hidden': 'true', style: `text-align:center;margin-bottom:-4px${fields.length === 1 ? ';grid-template-columns:22px 1fr 48px' : ''}` }, h('span'), fields.map(key => h('span', null, { kg: e.kind === 'body' ? 'Added weight' : 'Weight', reps: 'Reps', secs: 'Seconds', mins: 'Minutes', km: 'Distance' }[key])), h('span', null, 'Done')),
     item.sets.map(row),
     h('div', { class: 'row', style: 'margin-top:8px' },
       button('Add set', press(() => change(it => { it.sets.push({ ...(it.sets.at(-1) ?? EMPTY), done: false }); })), 'link', { id: `add-${index}` }),
@@ -150,7 +151,7 @@ let at = null;
 const home = ctx => { queueMicrotask(() => ctx.go('home')); return []; };
 const top = () => h('div', { class: 'row' }, h('a', { class: 'link', href: '#/home' }, 'Home'), h('a', { class: 'link', href: '#/exercises' }, 'All exercises'));
 const doneIn = item => item.sets.filter(s => s.done).length;
-const bar = (a, now) => h('div', { class: 'bar', role: 'img', 'aria-label': `Exercise ${now + 1} of ${a.items.length}` }, a.items.map((i, n) => h('i', { class: n === now && 'now', style: `--done:${doneIn(i) / i.sets.length * 100}%` })));
+const bar = (a, now) => [h('div', { class: 'm', style: 'margin-top:4px' }, `Exercise ${now + 1} of ${a.items.length}`), h('div', { class: 'bar', 'aria-hidden': 'true' }, a.items.map((i, n) => h('i', { class: n === now && 'now', style: `--done:${doneIn(i) / i.sets.length * 100}%` })))];
 
 export function notes(ctx, session) {
   const own = ctx.state.workouts.find(w => w.id === session.workoutId)?.note, before = lastNote(ctx.state, session);
@@ -172,7 +173,7 @@ export function render(ctx) {
 }
 
 const STEP = { kg: u => (u === 'lb' ? 5 : 2.5), reps: () => 1, secs: () => 5, mins: () => 1, km: () => 0.5 };
-const ASK = { kg: 'Weight', reps: 'Times done', secs: 'Seconds', mins: 'Minutes', km: 'Distance' };
+const ASK = { kg: 'Weight', reps: 'Times done', secs: 'Seconds', mins: 'Minutes', km: 'Distance (optional)' };
 
 function doSet(ctx, a, { item: index, set: i }) {
   const u = ctx.state.profile.units, item = a.items[index], e = ctx.catalog.get(item.ex), { fields, inputs, read, commit } = setFields(ctx, active, index, i), last = lastSets(ctx.state, item.ex);
@@ -203,13 +204,18 @@ function doSet(ctx, a, { item: index, set: i }) {
     left ? ctx.next() : ctx.go('finish');
   };
   return [
-    top(), bar(a, index), h('h1', { style: 'font-size:32px;margin-bottom:12px' }, e.name),
+    top(), bar(a, index), h('h1', { style: 'font-size:calc(32 * var(--px));margin-bottom:12px' }, e.name),
     e.img.length > 0 && h('div', { class: 'photos', style: 'margin-bottom:2px' }, photo(e, 0, 'Start position'), photo(e, 1, 'Finish position')),
     e.steps.length > 0 && button('How to do it', () => exerciseInfo(ctx, item.ex), 'link'),
     h('div', { class: 'card', style: 'margin-top:6px' },
-      h('div', { class: 'row' }, h('div', { class: 'n', style: 'font-size:28px' }, `Set ${i + 1} of ${item.sets.length}`), button('Change sets', () => { if (flush()) ctx.go('sets/' + index); }, 'link')),
+      h('div', { class: 'row' }, h('div', { class: 'n', style: 'font-size:calc(28 * var(--px))' }, `Set ${i + 1} of ${item.sets.length}`), button('Change sets', () => { if (flush()) ctx.go('sets/' + index); }, 'link')),
       h('p', null, show.doThis(item.target), last && ` Last time: ${show.set(last[i] ?? last.at(-1), u)}.`),
-      fields.map(step)),
+      fields.map((key, n) => {
+        // Most people add no weight to these, so it stays out of the way until asked for
+        if (e.kind !== 'body' || key !== 'kg' || inputs[n].value) return step(key, n);
+        const add = button('Add weight', () => { add.replaceWith(step(key, n)); inputs[n].focus(); }, 'link', { style: 'margin-top:8px' });
+        return add;
+      })),
     notes(ctx, a),
     foot('Set done', done),
   ];
@@ -217,14 +223,14 @@ function doSet(ctx, a, { item: index, set: i }) {
 
 function resting(ctx, a, next) {
   const u = ctx.state.profile.units, item = a.items[next.item], e = ctx.catalog.get(item.ex), said = show.set(item.sets[next.set], u), before = at !== null && a.items[at]?.sets.findLast(s => s.done);
-  const title = h('div', { class: 'm', style: 'font-size:20px' }), left = h('div', { class: 'clock', role: 'timer' });
+  const title = h('h1', { class: 'm', style: 'font:600 calc(24 * var(--px))/1.1 var(--head);margin:0' }), left = h('div', { class: 'clock', role: 'timer' });
   const tick = () => { const s = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000)); title.textContent = s ? 'Rest' : 'Rest is over'; left.textContent = show.clock(s); };
   tick();
   const every = setInterval(tick, 250);
   ctx.onleave(() => clearInterval(every));
   return [
     top(), bar(a, at ?? next.item),
-    h('div', { class: 'rest' }, title, left, button('+15 s', () => { setRest(ctx, Math.max(0, (restEnd - Date.now()) / 1000) + 15); tick(); }, 'btn soft small', { style: 'margin:auto' })),
+    h('div', { class: 'resting' }, title, left, button('+15 s', () => { setRest(ctx, Math.max(0, (restEnd - Date.now()) / 1000) + 15); tick(); }, 'btn soft small', { style: 'margin:auto' })),
     h('h2', null, 'Next'), h('div', { class: 'list' }, h('div', { class: 'row' }, photo(e), h('div', { class: 'grow' }, `${e.name}, set ${next.set + 1} of ${item.sets.length}`, said && h('div', { class: 'm' }, said)))),
     before && h('div', { class: 'row', style: 'justify-content:flex-start;margin-top:8px' }, h('span', { class: 'm' }, `Last set: ${show.set(before, u)}`), button('Change', () => ctx.go('sets/' + at), 'link')),
     foot('Start next set', () => { setRest(ctx, null); ctx.next(); }),
@@ -240,7 +246,7 @@ export function exercises(ctx) {
   const jump = i => { if (!flush()) return; if (doneIn(a.items[i]) === a.items[i].sets.length) return ctx.go('sets/' + i); at = i; ctx.go('log'); };
   return [
     left ? back('#/log', 'Back') : back('#/home', 'Home'), h('h1', { style: 'margin-bottom:6px' }, 'All exercises'),
-    h('p', { class: 'm', style: 'font-size:16px;margin-bottom:16px' }, a.items.length ? `${a.name}: ${all.filter(s => s.done).length} of ${show.plural(all.length, 'set')} done. Tap an exercise to jump to it.` : 'Add your first exercise to begin.'),
+    h('p', { class: 'm', style: 'font-size:calc(16 * var(--px));margin-bottom:16px' }, a.items.length ? `${a.name}: ${all.filter(s => s.done).length} of ${show.plural(all.length, 'set')} done. Tap an exercise to jump to it.` : 'Add your first exercise to begin.'),
     a.items.length > 0 && h('div', { class: 'list' }, a.items.map((item, i) => {
       const e = ctx.catalog.get(item.ex), n = doneIn(item);
       return h('button', { type: 'button', onclick: () => jump(i) }, photo(e), h('div', { class: 'grow' }, e.name, h('div', { class: 'm' }, n ? `${n} of ${show.plural(item.sets.length, 'set')} done` : 'Not started')),
@@ -280,7 +286,7 @@ export function finish(ctx) {
   ctx.onleave(flush);
   const count = session.items.reduce((n, i) => n + i.sets.length, 0);
   return [
-    h('a', { class: 'link', href: '#/exercises' }, 'Back'), h('h1', null, 'Workout done'),
+    h('a', { class: 'link', href: '#/exercises' }, 'Back'), h('h1', { style: 'margin-bottom:6px' }, 'Save your workout'), h('p', { class: 'm', style: 'font-size:calc(16 * var(--px));margin-bottom:16px' }, 'Not saved yet. Check it, then tap Save workout.'),
     h('div', { class: 'card' }, h('div', { class: 'm' }, a.name), h('div', { class: 'row', style: 'align-items:end;margin:8px 0 14px' }, field('Minutes', minutes)),
       h('div', { class: 'row' }, h('div', null, h('div', { class: 'n' }, String(count)), h('div', { class: 'm' }, count === 1 ? 'set' : 'sets')), h('div', null, h('div', { class: 'n' }, String(session.items.length)), h('div', { class: 'm' }, session.items.length === 1 ? 'exercise' : 'exercises')),
         h('div', { class: 'right' }, burn, h('div', { class: 'm' }, 'estimated burn')))),
@@ -289,12 +295,12 @@ export function finish(ctx) {
     h('p', { class: 'm', style: 'margin-top:10px' }, 'Used for the calorie estimate, with your body weight.'),
     found.length > 0 && [h('h2', null, 'Improvements'), h('div', { class: 'list' }, found.map(b => line(ctx.catalog.get(b.ex).name, show.best(b, u), best())))],
     noteBox(ctx, active, 'Note for next time'),
-    button('Save workout', async () => {
+    foot('Save workout', async () => {
       if (!flush()) return;
       if (!(session.mins >= 1 && session.mins <= 1440)) return toast('Check the minutes: 1 to 1440.');
       if (session.mins > 240 && !(await ask(`Was this workout really ${session.mins} minutes long?`, 'Yes, save it'))) return;
       setRest(ctx, null);
       if (ctx.save(s => { if (s.active?.id !== session.id) return; s.sessions.push({ ...session, note: s.active.note }); s.active = null; afterFinish(s, session); })) { ctx.go('home'); toast('Workout saved.'); }
-    }, 'btn', { style: 'margin-top:24px' }),
+    }),
   ];
 }

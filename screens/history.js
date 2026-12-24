@@ -1,6 +1,6 @@
 import { dayKey, mondayOf, addDays, newBests } from '../lib/plan.js';
 import { parseNum } from '../lib/calc.js';
-import { h, button, field, number, seg, back, line, best, ask, toast } from '../ui.js';
+import { h, button, field, number, seg, back, line, best, progressTabs, ask, toast } from '../ui.js';
 import * as show from '../format.js';
 import { exerciseCard, addExercise, burned, startWorkout, flush, noteBox } from './log.js';
 
@@ -17,11 +17,11 @@ export function render(ctx) {
   const s = ctx.state, all = [...s.sessions].sort((a, b) => b.start - a.start), groups = new Map();
   for (const x of all.slice(0, shown)) { const g = groupOf(x.start); groups.set(g, [...(groups.get(g) ?? []), x]); }
   return [
-    h('h1', null, 'History'),
+    h('h1', null, 'Progress'), progressTabs('history'),
     !all.length && h('p', { class: 'card' }, 'Your finished workouts appear here.'),
     [...groups].map(([name, list]) => [h('h2', null, name), h('div', { class: 'list' }, list.map(x => {
       const n = newBests(s, x, ctx.kindOf).length;
-      return h('a', { href: '#/session/' + x.id }, h('div', { class: 'grow' }, line(x.name, `${show.day(x.start)}, ${show.mins(x.mins)}, ${show.kcal(x.kcal)}`, n > 0 && best(show.plural(n, 'best')))));
+      return h('a', { href: '#/session/' + x.id }, h('div', { class: 'grow' }, line(x.name, `${show.day(x.start)}, ${show.mins(x.mins)}, ${show.kcal(x.kcal)}`, n > 0 && best(n === 1 ? 'New best' : `${n} new bests`))));
     }))]),
     all.length > shown && button('Show more', () => { shown += 60; ctx.refresh(); }, 'btn soft gap'),
   ];

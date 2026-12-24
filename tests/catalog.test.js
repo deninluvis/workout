@@ -50,3 +50,14 @@ test('common workouts only use exercises that suit them', () => {
     assert.equal(typeof target === 'number', e.kind === 'time', id);
   }
 });
+
+test('every exercise has a body part, and well-known ones exist', async () => {
+  const { PARTS, partOf, KNOWN, sortBy } = await import('../lib/catalog.js');
+  const all = JSON.parse(readFileSync(new URL('../data/exercises.json', import.meta.url)));
+  assert.deepEqual(all.filter(e => !PARTS[partOf(e)]).map(e => e.id), []);
+  assert.deepEqual(KNOWN.filter(id => !all.some(e => e.id === id)), []);
+  for (const part of Object.keys(PARTS)) assert.ok(KNOWN.filter(id => partOf(all.find(e => e.id === id)) === part).length >= 3, part);
+  assert.equal(sortBy(all, 'known')[0].id, KNOWN[0]);
+  assert.equal(sortBy(all, 'az')[0].name, '3/4 Sit-Up');
+  assert.equal(sortBy(all, 'recent', new Map([['Plank', 5], ['Pushups', 9]]))[1].id, 'Plank');
+});

@@ -1,7 +1,7 @@
 import { parseNum } from '../lib/calc.js';
 import { newId } from '../lib/store.js';
 import { copyWorkout, exportProgram, shareOrDownload } from '../lib/files.js';
-import { h, button, field, text, number, select, back, dialog, ask, toast } from '../ui.js';
+import { h, foot, button, field, text, number, select, back, dialog, ask, toast } from '../ui.js';
 import * as show from '../format.js';
 import { DAYS } from './settings.js';
 import { editWorkout, blankWorkout } from './editor.js';
@@ -44,12 +44,12 @@ const editProgram = (ctx, original) => {
     close(Object.assign(p, { name: name.value.trim(), client: client.value.trim(), weeks: n, message: message.value.trim() }));
   }
   return [
-    h('div', { class: 'row' }, button('Cancel', leave, 'link'), button('Save', save, 'link')),
+    button('Cancel', leave, 'link'),
     h('h1', null, original.name ? 'Edit program' : 'New program'), field('Program name', name),
     h('div', { class: 'row gap' }, field('Client', client), field('Weeks', weeks)),
     h('h2', null, 'Weekly schedule'), schedule, h('p', { class: 'm', style: 'margin:10px 2px 0' }, 'The same week repeats for the whole program.'), used,
     h('div', { class: 'gap' }, field('Message to client', message)), h('p', { class: 'm', style: 'margin-top:8px' }, "The client's name stays on your phone. It is not in the file."),
-    h('div', { class: 'gap' }, button('Save program', save)),
+    foot('Save program', save),
   ];
 }, { full: true, dirty: () => JSON.stringify(current()) !== before });
 };
@@ -71,7 +71,7 @@ export function render(ctx) {
   ]);
   return [
     back('#/settings', 'Settings'), h('h1', null, 'Client programs'),
-    h('p', { class: 'm', style: 'font-size:16px;margin-bottom:16px' }, 'Programs stay here. They never appear in your own workouts, plan or history.'),
+    h('p', { class: 'm', style: 'font-size:calc(16 * var(--px));margin-bottom:16px' }, 'Programs stay here. They never appear in your own workouts, plan or history.'),
     button('Create new program', () => edit(blank())),
     list.length > 0 && [h('h2', null, "My clients' programs"), h('div', { class: 'list' }, list.map(p => h('div', { class: 'row' },
       h('button', { type: 'button', class: 'grow', style: 'text-align:left;padding:0;min-height:44px', onclick: () => open(p) }, p.name, h('div', { class: 'm' }, `${p.client ? 'For ' + p.client + ', ' : ''}${show.plural(p.weeks, 'week')}, ${p.sent ? 'sent ' + new Date(p.sent).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'not sent yet'}`)),

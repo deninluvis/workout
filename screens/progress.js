@@ -1,24 +1,23 @@
 import { bests, bmi, parseNum, toKg, fromKg, parseHeight } from '../lib/calc.js';
 import { setsOf, dayKey } from '../lib/plan.js';
 import { latestBody } from '../lib/store.js';
-import { h, button, field, text, number, select, line, lineChart, dialog, ask, toast } from '../ui.js';
+import { h, button, field, text, number, select, line, lineChart, progressTabs, dialog, ask, toast } from '../ui.js';
 import * as show from '../format.js';
 
-const tabs = at => h('div', { class: 'seg', style: 'margin-bottom:14px' }, h('a', { href: '#/progress', 'aria-current': at === 'ex' && 'page' }, 'Exercises'), h('a', { href: '#/body', 'aria-current': at === 'body' && 'page' }, 'Body'));
-const stat = (label, value) => h('div', { class: 'card grow' }, h('div', { class: 'm' }, label), h('div', { class: 'n big', style: 'font-size:28px;margin-top:4px' }, value));
+const stat = (label, value) => h('div', { class: 'card grow' }, h('div', { class: 'm' }, label), h('div', { class: 'n big', style: 'font-size:calc(28 * var(--px));margin-top:4px' }, value));
 
 const CHART = { weight: ['Heaviest set per workout', 'kg'], body: ['Most reps per workout', 'reps'], time: ['Longest set per workout, seconds', 'secs'], cardio: ['Longest effort per workout, minutes', 'mins'] };
 
 export function render(ctx, picked) {
   const s = ctx.state, u = s.profile.units, sessions = [...s.sessions].sort((a, b) => a.start - b.start);
   const recent = [...new Set(sessions.toReversed().flatMap(x => x.items.filter(i => i.sets.some(t => t.done)).map(i => i.ex)))];
-  if (!recent.length) return [h('h1', null, 'Progress'), tabs('ex'), h('p', { class: 'card' }, 'Finish a workout and your progress for each exercise appears here.')];
+  if (!recent.length) return [h('h1', null, 'Progress'), progressTabs('progress'), h('p', { class: 'card' }, 'Finish a workout and your progress for each exercise appears here.')];
   const ex = recent.includes(picked) ? picked : recent[0], kind = ctx.kindOf(ex), done = sessions.map(x => ({ start: x.start, sets: setsOf(x, ex) })).filter(x => x.sets.length);
   const b = bests(kind, done.flatMap(x => x.sets)), [label, key] = CHART[kind], points = done.map(x => ({ t: x.start, v: key === 'kg' ? fromKg(bests(kind, x.sets).kg, u) : bests(kind, x.sets)[key] }));
-  const stats = { weight: () => [stat('Heaviest set', show.set(b, u)), b.max > 0 && stat('Est. one-rep max', show.kg(b.max, u))], body: () => [stat('Most reps', String(b.reps)), b.kg > 0 && stat('Most added weight', show.kg(b.kg, u))],
+  const stats = { weight: () => [stat('Heaviest set', show.set(b, u)), b.max > 0 && stat('Could lift once (estimate)', show.kg(b.max, u))], body: () => [stat('Most reps', String(b.reps)), b.kg > 0 && stat('Most added weight', show.kg(b.kg, u))],
     time: () => [stat('Longest', `${b.secs} s`)], cardio: () => [stat('Longest time', `${b.mins} min`), b.km > 0 && stat('Longest distance', `${show.fromKm(b.km, u)} ${show.distUnit(u)}`)] };
   return [
-    h('h1', null, 'Progress'), tabs('ex'),
+    h('h1', null, 'Progress'), progressTabs('progress'),
     field('Exercise', select(recent.map(id => [id, ctx.catalog.get(id).name]), ex, { onchange: e => ctx.go('progress/' + encodeURIComponent(e.target.value)) })),
     h('div', { class: 'row gap', style: 'align-items:stretch' }, stats[kind]()),
     h('div', { class: 'card gap' }, h('div', { class: 'm' }, label + (key === 'kg' ? `, ${u}` : '')), lineChart(points, { label, format: v => (key === 'kg' ? `${v} ${u}` : key === 'secs' ? `${v} s` : key === 'mins' ? `${v} min` : show.plural(v, 'rep')) })),
@@ -69,7 +68,7 @@ export function body(ctx) {
   const names = { kg: `Weight, ${u}`, cm: `Height, ${u === 'kg' ? 'cm' : 'inches'}`, bmi: 'BMI' };
   const now3 = (v, label) => h('div', null, h('div', { class: 'n big' }, v), h('div', { class: 'm' }, label));
   return [
-    h('h1', null, 'Progress'), tabs('body'),
+    h('h1', null, 'Progress'), progressTabs('body'),
     h('div', { class: 'card' }, h('div', { class: 'm', style: 'margin-bottom:6px' }, 'Now'),
       now.kg || now.cm ? h('div', { class: 'row' }, now.kg && now3(show.kg(now.kg, u), 'weight'), now.cm && now3(show.height(now.cm, u), 'height'), value && now3(value.toFixed(1), 'BMI')) : 'Nothing logged yet.',
       s.body.length > 0 && h('div', { class: 'm', style: 'margin-top:8px' }, 'Last logged ' + show.day(t(s.body.at(-1))).replace(/^(Today|Yesterday)$/, d => d.toLowerCase()))),
