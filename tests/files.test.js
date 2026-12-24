@@ -66,6 +66,15 @@ test('a copied workout is independent', () => {
   assert.equal(c.items[0].sets, 3); assert.notEqual(c.id, 'a');
 });
 
+test('later weeks travel with a program', () => {
+  const s = sender(); s.programs[0].later = [{ from: 3, days: [2, null, null, null, null, null, 0] }]; s.programs[0].workouts.push(wk('h', 'Upper, week 3'));
+  assert.deepEqual(checkState(s), s);
+  const text = f.exportProgram(s, s.programs[0]), d = blank(); f.importProgram(d, f.readFile(text, known), { start: '2026-12-28', asPlan: true });
+  assert.deepEqual(d.plan.later, [{ from: 3, days: [d.workouts[2].id, null, null, null, null, null, d.workouts[0].id] }]); assert.deepEqual(checkState(d).plan, d.plan);
+  for (const bad of [[{ from: 1, days: Array(7).fill(null) }], [{ from: 7, days: Array(7).fill(null) }], [{ from: 3, days: [9, null, null, null, null, null, null] }], [{ from: 3, days: [] }], [{ from: 4, days: Array(7).fill(null) }, { from: 3, days: Array(7).fill(null) }]])
+    assert.throws(() => f.readFile(JSON.stringify({ ...JSON.parse(text), later: bad }), known));
+});
+
 test('a program file holds only what the client needs', () => {
   const s = sender();
   s.sessions = [{ id: 's', name: 'SecretSession', workoutId: null, start: 1, mins: 5, effort: 'hard', kcal: 9, note: 'SecretNote', items: [] }];

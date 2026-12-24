@@ -2,6 +2,7 @@ import { parseNum } from '../lib/calc.js';
 import { newId } from '../lib/store.js';
 import { copyWorkout, exportProgram, shareOrDownload } from '../lib/files.js';
 import { h, foot, button, field, text, number, select, back, dialog, ask, toast } from '../ui.js';
+import { parts } from '../lib/plan.js';
 import * as show from '../format.js';
 import { DAYS } from './settings.js';
 import { editWorkout, blankWorkout } from './editor.js';
@@ -9,30 +10,55 @@ import { editWorkout, blankWorkout } from './editor.js';
 const blank = () => ({ id: newId(), name: '', client: '', weeks: 4, message: '', days: Array(7).fill(null), workouts: [], sent: null });
 
 const editProgram = (ctx, original) => {
-  const p = structuredClone(original), before = JSON.stringify(p);
+  const p = { later: [], ...structuredClone(original) }, before = JSON.stringify(p);
   let current = () => p;
   return dialog('Program', (close, leave) => {
-  const schedule = h('div', { class: 'list' }), used = h('div');
-  const name = text({ value: p.name, placeholder: 'For example, Beginner strength' }), client = text({ value: p.client }), weeks = number({ value: p.weeks, inputmode: 'numeric', maxlength: 3 }), message = h('textarea', { maxlength: 2000, value: p.message });
+  const schedule = h('div'), used = h('div');
+  const name = text({ value: p.name, placeholder: 'For example, Beginner strength' }), client = text({ value: p.client }), weeks = number({ value: p.weeks, inputmode: 'numeric', maxlength: 3, oninput: () => draw() }), message = h('textarea', { maxlength: 2000, value: p.message });
 
   current = () => ({ ...p, name: name.value, client: client.value, weeks: parseNum(weeks.value), message: message.value });
 
-  async function pick(day, value) {
+  const total = () => parseNum(weeks.value) || 1, tag = from => `, week ${from}`;
+  // Copies the schedule and its workouts, so the trainer only changes what differs
+  function addWeeks() {
+    const last = parts(p).at(-1), from = Math.min(last.from + 2, total()), copies = new Map();
+    if (last.from >= total()) return toast('Give the program more weeks first.');
+    const copy = d => { if (!copies.has(d)) copies.set(d, p.workouts.push({ ...copyWorkout(p.workouts[d]), name: p.workouts[d].name.replace(/, week \d+$/, '').slice(0, 65) + tag(from) }) - 1); return copies.get(d); };
+    p.later.push({ from, days: last.days.map(d => (d === null ? null : copy(d))) });
+    draw(); toast('Now edit the new workouts below to change them.');
+  }
+  function startIn(n, from) {
+    const all = parts(p), min = all[n - 1].from + 1, max = Math.max(min, (all[n + 1]?.from ?? total() + 1) - 1), was = all[n].from;
+    if (!(Number.isInteger(from) && from >= min && from <= max)) toast(min === max ? `This can only start in week ${min}.` : `Choose a week between ${min} and ${max}.`);
+    else { all[n].from = from; for (const d of all[n].days) if (p.workouts[d]?.name.endsWith(tag(was))) p.workouts[d].name = p.workouts[d].name.slice(0, -tag(was).length) + tag(from); }
+    draw();
+  }
+  async function pick(days, day, value) {
     let workout = null;
     if (value === 'new') workout = await editWorkout(ctx, blankWorkout());
     else if (value.startsWith('copy:')) workout = copyWorkout(ctx.state.workouts.find(w => w.id === value.slice(5)));
-    if (workout) p.days[day] = p.workouts.push(workout) - 1;
-    else if (value === '') p.days[day] = null;
-    else if (value.startsWith('at:')) p.days[day] = Number(value.slice(3));
+    if (workout) days[day] = p.workouts.push(workout) - 1;
+    else if (value === '') days[day] = null;
+    else if (value.startsWith('at:')) days[day] = Number(value.slice(3));
     prune(); draw();
   }
   // Drops workouts no day uses any more
   function prune() {
-    const keep = p.workouts.filter((_, i) => p.days.includes(i)), was = p.workouts;
-    p.days = p.days.map(d => (d === null ? null : keep.indexOf(was[d]))); p.workouts = keep;
+    const keep = p.workouts.filter((_, i) => parts(p).some(x => x.days.includes(i))), was = p.workouts;
+    for (const { days } of parts(p)) days.forEach((d, i) => { if (d !== null) days[i] = keep.indexOf(was[d]); });
+    p.workouts = keep;
   }
   function draw() {
-    schedule.replaceChildren(...DAYS.map((d, i) => h('label', { class: 'row' }, h('span', { class: 'grow' }, d), select([['', 'Rest'], ...p.workouts.map((w, n) => ['at:' + n, w.name]), ['new', 'Build a new workout'], ...ctx.state.workouts.map(w => ['copy:' + w.id, 'Copy mine: ' + w.name])], p.days[i] === null ? '' : 'at:' + p.days[i], { style: 'width:62%', onchange: e => pick(i, e.target.value) }))));
+    const all = parts(p);
+    schedule.replaceChildren(...all.flatMap((part, n) => {
+      const said = show.weeksOf(all, n, total());
+      return [
+        h('div', { class: 'row', style: 'margin:24px 0 10px' }, h('h2', { style: 'margin:0' }, all.length > 1 ? said : 'Weekly schedule'),
+          n > 0 ? button('Remove', () => { p.later.splice(n - 1, 1); prune(); draw(); }, 'link', { 'aria-label': 'Remove ' + said.toLowerCase() }) : ''),
+        n > 0 ? h('div', { style: 'margin-bottom:10px' }, field('Starts in week', number({ value: part.from, inputmode: 'numeric', maxlength: 3, onchange: e => startIn(n, parseNum(e.target.value)) }))) : '',
+        h('div', { class: 'list' }, DAYS.map((d, i) => h('label', { class: 'row' }, h('span', { class: 'grow' }, d), select([['', 'Rest'], ...p.workouts.map((w, x) => ['at:' + x, w.name]), ['new', 'Build a new workout'], ...ctx.state.workouts.map(w => ['copy:' + w.id, 'Copy mine: ' + show.named(w)])], part.days[i] === null ? '' : 'at:' + part.days[i], { 'aria-label': n ? `${d}, ${said.toLowerCase()}` : d, style: 'width:62%', onchange: e => pick(part.days, i, e.target.value) })))),
+      ];
+    }));
     used.replaceChildren(...(p.workouts.length ? [h('h2', null, 'Workouts in this program'), h('div', { class: 'list' }, p.workouts.map((w, i) => h('div', { class: 'row' }, h('div', { class: 'grow' }, w.name, h('div', { class: 'm' }, show.plural(w.items.length, 'exercise'))), button('Edit', async () => { const w2 = await editWorkout(ctx, w); if (w2) { p.workouts[i] = w2; draw(); } }, 'link', { 'aria-label': 'Edit ' + w.name }))))] : []));
   }
   draw();
@@ -40,6 +66,7 @@ const editProgram = (ctx, original) => {
     const n = parseNum(weeks.value);
     if (!name.value.trim()) { name.focus(); return toast('Give the program a name.'); }
     if (!(Number.isInteger(n) && n >= 1 && n <= 104)) { weeks.focus(); return toast('Weeks must be 1 to 104.'); }
+    if (parts(p).at(-1).from > n) { weeks.focus(); return toast(`The program only has ${show.plural(n, 'week')}, but a change starts in week ${parts(p).at(-1).from}.`); }
     if (!p.workouts.length) return toast('Give at least one day a workout.');
     close(Object.assign(p, { name: name.value.trim(), client: client.value.trim(), weeks: n, message: message.value.trim() }));
   }
@@ -47,7 +74,7 @@ const editProgram = (ctx, original) => {
     button('Cancel', leave, 'link'),
     h('h1', null, original.name ? 'Edit program' : 'New program'), field('Program name', name),
     h('div', { class: 'row gap' }, field('Client', client), field('Weeks', weeks)),
-    h('h2', null, 'Weekly schedule'), schedule, h('p', { class: 'm', style: 'margin:10px 2px 0' }, 'The same week repeats for the whole program.'), used,
+    schedule, h('p', { class: 'm', style: 'margin:10px 2px 0' }, 'The same week repeats until you change it from a later week.'), button('Change from a later week', addWeeks, 'btn soft gap'), used,
     h('div', { class: 'gap' }, field('Message to client', message)), h('p', { class: 'm', style: 'margin-top:8px' }, "The client's name stays on your phone. It is not in the file."),
     foot('Save program', save),
   ];

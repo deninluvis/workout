@@ -1,5 +1,11 @@
 # Change log
 
+## 1.8.0 (2026-12-24)
+
+- Trainer programs can change from a later week, for example heavier sets in weeks 3 and 4.
+- Drag your pinned workouts into the order you like.
+- The usual time of a workout no longer counts the ones you stopped early.
+
 ## 1.7.0 (2026-12-24)
 
 - Pin your favourite workouts to the top of the Workouts tab.

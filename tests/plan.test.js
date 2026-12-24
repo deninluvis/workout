@@ -119,7 +119,9 @@ test('a workout says roughly how long it takes', () => {
 test('time taken uses the person\'s own average once there is one', () => {
   const d = blank(), w = { id: 'w', name: 'Push', items: [{ sets: 3, secs: null, rest: 90 }] };
   assert.deepEqual(p.howLong(d, w), { mins: 5, usual: false });
-  d.sessions = [{ ...session('a', '2026-12-01T10:00', [], 'w'), mins: 38 }, { ...session('b', '2026-12-02T10:00', [], 'w'), mins: 42 }, { ...session('c', '2026-12-02T10:00', [], 'x'), mins: 90 }];
+  const all = [set(20, 8), set(20, 8), set(20, 8)];
+  d.sessions = [{ ...session('stopped', '2026-12-01T10:00', all.slice(0, 1), 'w'), mins: 1 }]; assert.equal(p.howLong(d, w).usual, false, 'one stopped early does not count');
+  d.sessions.push({ ...session('a', '2026-12-01T10:00', all, 'w'), mins: 38 }, { ...session('b', '2026-12-02T10:00', all, 'w'), mins: 42 }, { ...session('c', '2026-12-02T10:00', all, 'x'), mins: 90 });
   assert.deepEqual(p.howLong(d, w), { mins: 40, usual: true });
 });
 
@@ -152,4 +154,13 @@ test('the last workout that still exists can be repeated', () => {
   assert.equal(p.lastWorkout(d, common), null);
   d.sessions = [session('a', '2026-12-01T10:00', [], 'w'), session('b', '2026-12-03T10:00', [], 'gone')]; assert.equal(p.lastWorkout(d, common).id, 'w');
   d.sessions.unshift({ ...session('c', '2026-12-02T10:00', [], null), name: 'Core' }); assert.equal(p.lastWorkout(d, common).id, 'c-core');
+});
+
+test('a program can change from a later week', () => {
+  const d = blank(), week = id => [id, null, null, null, null, null, null];
+  d.plan = { ...d.plan, kind: 'day', start: '2026-12-28', weeks: 6, days: week('a'), later: [{ from: 3, days: week('b') }, { from: 5, days: week('c') }] };
+  assert.deepEqual(['2026-12-28', '2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25', '2027-02-01', '2027-02-08'].map(k => p.todaysWorkout(d, at(k + 'T10:00'))), ['a', 'a', 'b', 'b', 'c', 'c', null]);
+  // started on a Thursday: week 3 starts on a Thursday too
+  const t = structuredClone(d); t.plan.start = '2026-12-31'; assert.equal(p.todaysWorkout(t, at('2027-01-11T10:00')), 'a'); assert.equal(p.todaysWorkout(t, at('2027-01-18T10:00')), 'b');
+  d.workouts = [{ id: 'b', name: 'B', note: '', items: [] }]; p.removeWorkout(d, 'b'); assert.equal(p.todaysWorkout(d, at('2027-01-11T10:00')), null); assert.equal(p.todaysWorkout(d, at('2027-01-25T10:00')), 'c');
 });

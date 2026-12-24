@@ -1,6 +1,6 @@
 import { todaysWorkout, removeWorkout, removeProgram } from '../lib/plan.js';
 import { copyWorkout, exportWorkouts, shareOrDownload } from '../lib/files.js';
-import { h, button, back, nav, icon, photo, foot, ask, toast } from '../ui.js';
+import { h, button, back, nav, icon, photo, foot, sortable, ask, toast } from '../ui.js';
 import * as show from '../format.js';
 import { editWorkout, blankWorkout } from './editor.js';
 import { startWorkout, notes } from './log.js';
@@ -27,11 +27,22 @@ export function render(ctx) {
     if (!(await ask(`Remove ${show.by(sent[0].from)}? This deletes ${show.plural(sent.length, 'workout')} and takes the program out of your plan. Your history stays.`, 'Remove program'))) return;
     if (ctx.save(d => removeProgram(d, sent[0].from.id))) { ctx.refresh(); toast('Program removed.'); }
   };
+  const movePin = (from, to) => ctx.save(d => { const ids = pins.map(w => w.id); ids.splice(to, 0, ...ids.splice(from, 1)); pins.splice(to, 0, ...pins.splice(from, 1)); d.pinned = ids; });
+  const step = (w, by) => { const from = pins.indexOf(w), to = from + by; if (to >= 0 && to < pins.length && movePin(from, to)) ctx.refresh(); };
+  const pinned = h('div', { class: 'list' }, pins.map(w => {
+    const name = show.named(w), link = row({ ...w, name }, `${cap(when(w))}, ${about(w)}`);
+    if (pins.length === 1) return link;
+    link.className = 'row grow';
+    return h('div', { class: 'sort' },
+      h('span', { class: 'sr' }, button('Up', () => step(w, -1), '', { 'aria-label': `Move ${name} up`, id: `pin-up-${w.id}` }), button('Down', () => step(w, 1), '', { 'aria-label': `Move ${name} down`, id: `pin-down-${w.id}` })), // for screen readers, which cannot drag
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'icon handle', 'aria-label': 'Move ' + name, title: 'Drag, or use the arrow keys' }, icon('move', 20)), link));
+  }));
+  sortable(pinned, movePin);
   return [
     h('h1', null, 'Workouts'),
     button('Create new workout', () => edit(ctx, blankWorkout()), 'btn soft'),
     h('div', { class: 'list gap' }, nav('#/plan', 'My plan', plan)),
-    pins.length > 0 && [h('h2', null, 'Pinned'), h('div', { class: 'list' }, pins.map(w => row({ ...w, name: show.named(w) }, `${cap(when(w))}, ${about(w)}`)))],
+    pins.length > 0 && [h('h2', null, 'Pinned'), pinned],
     programs.map(sent => [
       h('div', { class: 'row', style: 'margin-top:14px' }, h('h2', { class: 'grow', style: 'margin:0' }, fromTrainer(sent[0])), button('Remove', () => remove(sent), 'link', { 'aria-label': 'Remove ' + show.by(sent[0].from) })),
       h('p', { class: 'm', style: 'margin-bottom:10px' }, sent[0].from.program), sent.some(loose) && h('div', { class: 'list' }, sent.filter(loose).map(own)),

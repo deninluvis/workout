@@ -188,9 +188,9 @@ const tests = {
   },
   async 'whats new after an update'() {
     const p = await person(), top = async l => (await l.boundingBox()).y; assert.ok(await top(p.b('lb, ft')) < await top(p.page.getByLabel('Weight')), 'units come first'); await setup(p, 'Alex'); await p.page.reload(); await has(p, 'This week'); assert.equal(await p.page.locator('dialog').count(), 0, 'not shown to new people');
-    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.7.0'); await p.shot('17-whats-new'); await p.b('Close').click();
+    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.8.0'); await p.shot('17-whats-new'); await p.b('Close').click();
     await p.page.reload(); await has(p, 'This week'); await p.page.waitForTimeout(200); assert.equal(await p.page.locator('dialog').count(), 0, 'shown once');
-    await p.tab('Settings'); await has(p, 'Version 1.7.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
+    await p.tab('Settings'); await has(p, 'Version 1.8.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
     await link.scrollIntoViewIfNeeded(); await p.shot('18-version');
   },
   async 'menu stays at the bottom'() {
@@ -301,6 +301,27 @@ const tests = {
     // a computer is only told in Settings, and the icon never is
     p = await person({ page: true }); await quiet(); await setup(p, 'Alex'); await p.tab('Settings'); await p.b(/^Add to Home Screen/).click(); await has(p, /on your phone/);
     p = await person(iphone); await quiet(); await setup(p, 'Alex'); await p.tab('Settings'); await has(p, 'My data'); assert.equal(await p.b(/^Add to Home Screen/).count(), 0);
+  },
+  async 'pinned order'() {
+    const p = await person(); await setup(p, 'Alex'); await seed(p, s => { s.pinned = ['A', 'B', 'C']; s.workouts = s.pinned.map(id => ({ id, name: 'Day ' + id, note: '', items: [{ ex: 'Pushups', sets: 1, reps: '10', secs: null, rest: 0 }] })); });
+    await p.tab('Workouts'); const pins = async () => (await state(p)).pinned.join(''), grip = n => p.page.getByLabel(`Move Day ${n}`, { exact: true });
+    await p.shot('50-pin-order'); const from = await grip('A').boundingBox(), to = await grip('C').boundingBox(), x = from.x + 10;
+    await p.page.mouse.move(x, from.y + 10); await p.page.mouse.down(); for (let i = 1; i <= 8; i++) await p.page.mouse.move(x, from.y + 10 + (to.y - from.y + 30) * i / 8); await p.page.mouse.up(); assert.equal(await pins(), 'BCA');
+    await grip('A').press('ArrowUp'); assert.equal(await pins(), 'BAC'); await p.b('Move Day C up').evaluate(e => e.click()); assert.equal(await pins(), 'BCA');
+    await p.page.reload(); assert.deepEqual(await p.page.locator('main .sort a .grow').evaluateAll(x => x.map(e => e.firstChild.textContent)), ['Day B', 'Day C', 'Day A']); await p.row('Day B').click(); await has(p, 'Unpin');
+  },
+  async 'weeks that differ'() {
+    const t = await person(); await setup(t, 'Sam'); await seed(t, s => { s.workouts = [{ id: 'w', name: 'Full body', note: '', items: [{ ex: 'Barbell_Squat', sets: 3, reps: '10', secs: null, rest: 60 }] }]; });
+    await t.tab('Settings'); await t.page.getByRole('link', { name: /Client programs/ }).click(); await t.b('Create new program').click(); await t.page.getByLabel('Program name').fill('Strength');
+    for (const d of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) await t.page.getByLabel(d, { exact: true }).selectOption({ label: d === 'Monday' ? 'Copy mine: Full body' : 'Full body' });
+    await t.b('Change from a later week').click(); await has(t, 'Weeks 1 to 2', 'Weeks 3 to 4'); await t.b('Edit Full body, week 3').click(); await t.page.getByLabel('Barbell Squat sets').fill('5'); await t.b('Save workout').click(); await t.b('Save workout').waitFor({ state: 'detached' }); await t.page.waitForTimeout(100); await t.shot('51-weeks');
+    await t.page.getByLabel('Starts in week').fill('9'); await t.page.getByLabel('Starts in week').blur(); await has(t, /between 2 and 4/); await t.page.getByLabel('Starts in week').fill('2'); await t.page.getByLabel('Starts in week').blur(); await has(t, 'Week 1', 'Weeks 2 to 4'); await t.b('Edit Full body, week 2').waitFor();
+    await t.page.getByLabel('Weeks', { exact: true }).fill('1'); await t.b('Save program').click(); await has(t, /only has 1 week/); await t.page.getByLabel('Weeks', { exact: true }).fill('4'); await t.b('Save program').click(); await has(t, 'Program saved. It is ready to send.');
+    const file = await download(t, () => t.b('Send Strength').click()), c = await person(); await setup(c, 'Maya'); await c.tab('Settings'); await c.page.getByRole('link', { name: /Import a file/ }).click(); await c.page.getByLabel('Choose a file').setInputFiles(file);
+    await has(c, 'Week 1', 'Weeks 2 to 4'); await c.b('Today').click(); await c.b('Use as my plan').click(); await has(c, "Today's plan", 'Full body'); await c.tab('Workouts'); await c.page.getByRole('link', { name: /My plan/ }).click(); await has(c, 'Weeks 2 to 4'); await c.shot('52-plan-weeks');
+    await seed(c, s => { const d = new Date(s.plan.start + 'T12:00'); d.setDate(d.getDate() - 7); s.plan.start = d.toLocaleDateString('sv'); }); await c.tab('Home'); await c.b('Start workout').click(); await has(c, '5 sets of 10 reps');
+    // taking the later weeks away also takes their workouts away
+    await t.b(/^Strength/).click(); await t.b('Edit').click(); await t.b('Remove weeks 2 to 4').click(); await t.b('Edit Full body, week 2').waitFor({ state: 'detached' }); await t.b('Save program').click(); await t.b('Save program').waitFor({ state: 'detached' }); await t.page.waitForTimeout(100); assert.equal((await state(t)).programs[0].workouts.length, 1); assert.equal((await state(t)).programs[0].later, undefined);
   },
   async 'pin and repeat'() {
     const p = await person(); await setup(p, 'Alex'); await p.tab('Workouts');

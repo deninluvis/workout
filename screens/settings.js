@@ -1,7 +1,7 @@
 import { VERSION, CHANGELOG_URL } from '../lib/changes.js';
 import { EQUIPMENT } from '../lib/catalog.js';
 import { parseNum } from '../lib/calc.js';
-import { pausedBy, dayKey, addDays, mondayOf, planEnd, expirePlan, ownPlan } from '../lib/plan.js';
+import { parts, pausedBy, dayKey, addDays, mondayOf, planEnd, expirePlan, ownPlan } from '../lib/plan.js';
 import { readFile, exportBackup, exportWorkouts, importWorkouts, importProgram, isUpdate, shareOrDownload } from '../lib/files.js';
 import { h, autosave, button, field, text, number, select, seg, nav, back, icon, ask, dialog, toast } from '../ui.js';
 import * as show from '../format.js';
@@ -102,7 +102,10 @@ export function plan(ctx) {
     !p.start && seg('Plan', Object.entries(PLAN), p.kind, v => change(q => { q.kind = v; })),
     h('p', { class: 'm', style: 'margin:10px 2px 16px' }, { none: 'Pick any workout, any time.', day: 'Each day has a workout or rest.', order: 'Moves to the next workout only after you finish one, so a missed day never skips anything.' }[p.kind]),
     p.kind !== 'none' && !options.length && h('p', { class: 'card' }, 'Create a workout first: Workouts, Create new workout.'),
-    p.kind === 'day' && options.length > 0 && h('div', { class: 'list' }, DAYS.map((d, i) => h('label', { class: 'row' }, h('span', { class: 'grow' }, d), select([['', 'Rest'], ...options], p.days[i] ?? '', { id: 'day-' + i, style: 'width:62%', onchange: e => { const v = e.target.value || null; change(q => { q.days[i] = v; }); } })))),
+    p.kind === 'day' && options.length > 0 && parts(p).map(({ days }, n, all) => [
+      all.length > 1 && h('h2', null, show.weeksOf(all, n, p.weeks)),
+      h('div', { class: 'list' }, DAYS.map((d, i) => h('label', { class: 'row' }, h('span', { class: 'grow' }, d), select([['', 'Rest'], ...options], days[i] ?? '', { id: `day-${n}-${i}`, 'aria-label': n ? `${d}, ${show.weeksOf(all, n, p.weeks).toLowerCase()}` : d, style: 'width:62%', onchange: e => { const v = e.target.value || null; change(q => { parts(q)[n].days[i] = v; }); } })))),
+    ]),
     p.kind === 'order' && options.length > 0 && [
       p.order.length > 0 && h('div', { class: 'list', style: 'margin-bottom:14px' }, p.order.map((id, i) => h('div', { class: 'row' }, h('div', { class: 'grow' }, `${i + 1}. ${nameOf(id)}`, i === p.next && h('div', { class: 'm' }, 'Next')),
         i > 0 && button('Up', () => move(i, i - 1), 'link', { id: `up-${i}`, 'aria-label': `Move ${nameOf(id)} up` }), i < p.order.length - 1 && button('Down', () => move(i, i + 1), 'link', { id: `down-${i}`, 'aria-label': `Move ${nameOf(id)} down` }),
@@ -153,7 +156,7 @@ export function importFile(ctx) {
     area.replaceChildren(h('h2', { style: 'font-size:calc(28 * var(--px))' }, file.name), h('p', { class: 'm', style: 'font-size:calc(16 * var(--px));margin-bottom:12px' }, `${file.weeks} week program${file.from ? ' from ' + file.from : ''}`),
       file.message ? h('p', { class: 'card', style: 'white-space:pre-wrap' }, file.message) : '',
       isUpdate(ctx.state, file) ? h('p', { class: 'card gap' }, 'You already have this program. This version replaces its workouts, including any changes you made to them. Your history stays.') : '',
-      h('h2', null, 'Each week'), h('div', { class: 'list' }, file.days.map((d, i) => h('div', { class: 'row' }, DAYS[i], h('span', { class: d === null ? 'm' : 'right' }, d === null ? 'Rest' : file.workouts[d].name)))),
+      ...parts(file).flatMap(({ days }, n, all) => [h('h2', null, all.length > 1 ? show.weeksOf(all, n, file.weeks) : 'Each week'), h('div', { class: 'list' }, days.map((d, i) => h('div', { class: 'row' }, DAYS[i], h('span', { class: d === null ? 'm' : 'right' }, d === null ? 'Rest' : file.workouts[d].name))))]),
       h('div', { class: 'list gap' }, file.workouts.map(w => inside(file, w))),
       h('h2', null, 'Start on'), seg('Start on', [['today', 'Today'], ['monday', 'Next Monday'], ['other', 'Other day']], 'monday', v => { other.hidden = v !== 'other'; start = v === 'today' ? today : v === 'monday' ? monday : other.value; warn(); }), other, pauses,
       button('Use as my plan', () => apply(true), 'btn', { style: 'margin-top:20px' }), button('Only save the workouts', () => apply(false), 'btn soft gap'),
