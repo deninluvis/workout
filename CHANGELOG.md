@@ -1,5 +1,12 @@
 # Change log
 
+## 1.5.0 (2026-12-24)
+
+- Countdown for timed exercises like Plank: 5 seconds to get ready, a beep at the start and end, and the set is saved for you.
+- Swap an exercise during a workout, for example when a machine is taken.
+- My plan shows which trainer each workout is from, and which program is running.
+- You are told before a new program pauses the one you are using.
+
 ## 1.4.0 (2026-12-24)
 
 - Workouts from your trainer have their own section in the Workouts tab, with your trainer's name.

@@ -24,7 +24,7 @@ export function svg(tag, attrs, ...children) {
 // appearing, so a double tap on the screen before does not press it too.
 export const foot = (label, onclick, cls = 'btn big') => h('div', { class: 'foot' }, steady(label, onclick, cls, { id: 'main-button' }));
 // Ignores taps for a moment, so a double tap on the button that was here before does not count
-function steady(label, onclick, cls, props) {
+export function steady(label, onclick, cls, props) {
   const b = button(label, () => { if (b.ariaDisabled !== 'true') onclick(); }, cls, { ...props, 'aria-disabled': 'true' });
   setTimeout(() => { b.ariaDisabled = 'false'; }, 350);
   return b;

@@ -1,8 +1,8 @@
 import { parseNum, toKg, fromKg, sessionKcal } from '../lib/calc.js';
-import { cardioMet } from '../lib/catalog.js';
+import { cardioMet, partOf } from '../lib/catalog.js';
 import { nextSet, lastNote, lastSets, newBests, afterFinish, bodyFacts } from '../lib/plan.js';
 import { newId } from '../lib/store.js';
-import { h, icon, button, field, number, seg, line, best, ask, dialog, toast, back, photo, foot } from '../ui.js';
+import { h, icon, button, field, number, seg, line, best, ask, dialog, toast, back, photo, foot, steady } from '../ui.js';
 import * as show from '../format.js';
 import { pickExercise, exerciseInfo } from './picker.js';
 
@@ -133,9 +133,9 @@ function allowSound() {
   sound ??= window.AudioContext && new AudioContext();
   sound?.resume().catch(() => {});
 }
-function beep() {
+function beep(times = 3) {
   if (sound?.state !== 'running') return;
-  for (const at of [0, .25, .5]) {
+  for (const at of [0, .25, .5].slice(0, times)) {
     const tone = sound.createOscillator(), volume = sound.createGain(), t = sound.currentTime + at;
     tone.frequency.value = 880;
     volume.gain.setValueAtTime(.4, t); volume.gain.exponentialRampToValueAtTime(.001, t + .18);
@@ -167,6 +167,7 @@ export function render(ctx) {
   if (!a) return home(ctx);
   const next = nextSet(a, at);
   if (!next) return exercises(ctx);
+  if (hold) return holding(ctx, a);
   if (restEnd && Date.now() - restEnd < 60000) return resting(ctx, a, next);
   at = next.item;
   return doSet(ctx, a, next);
@@ -174,6 +175,58 @@ export function render(ctx) {
 
 const STEP = { kg: u => (u === 'lb' ? 5 : 2.5), reps: () => 1, secs: () => 5, mins: () => 1, km: () => 0.5 };
 const ASK = { kg: 'Weight', reps: 'Times done', secs: 'Seconds', mins: 'Minutes', km: 'Distance (optional)' };
+
+// Saves a finished set, then rests, moves on or finishes. was is the weight the set started with.
+function complete(ctx, index, i, v, was) {
+  const item = ctx.state.active.items[index];
+  // The next sets start with this weight, unless they were planned with another
+  ctx.save(s => { const { sets } = s.active.items[index]; Object.assign(sets[i], v, { done: true }); for (const t of sets) if (!t.done && t.kg === was) t.kg = v.kg; });
+  const left = nextSet(ctx.state.active, at);
+  setRest(ctx, left ? item.rest ?? ctx.state.profile.rest : null);
+  left ? ctx.next() : ctx.go('finish');
+}
+
+// The countdown of a timed set, or null. Leaving the screen stops it.
+let hold = null;
+const READY = 5; // seconds to get into position
+function holding(ctx, a) {
+  const { index, set, secs, go } = hold, item = a.items[index], e = ctx.catalog.get(item.ex);
+  const title = h('h1', { class: 'm', style: 'font:600 calc(24 * var(--px))/1.1 var(--head);margin:0' }), left = h('div', { class: 'clock', role: 'timer' });
+  const did = () => Math.floor((Date.now() - go) / 1000);
+  const stop = foot('Stop and save', () => { if (did() < 1) { hold = null; return ctx.next(); } complete(ctx, index, set, { ...item.sets[set], secs: Math.min(did(), secs) }); });
+  let going = false;
+  const tick = () => {
+    const now = Date.now(), end = go + secs * 1000, on = now >= go;
+    if (now >= end) {
+      clearInterval(every);
+      if (now - end < 5000) { navigator.vibrate?.([200, 100, 200]); if (ctx.state.profile.beep) beep(); }
+      return complete(ctx, index, set, { ...item.sets[set], secs });
+    }
+    if (on && !going && ctx.state.profile.beep) beep(1);
+    going = on;
+    title.textContent = on ? 'Go' : 'Get ready'; stop.firstChild.textContent = on ? 'Stop and save' : 'Cancel timer';
+    left.textContent = show.clock(Math.ceil(((on ? end : go) - now) / 1000));
+  };
+  const every = setInterval(tick, 100);
+  tick();
+  ctx.onleave(() => { clearInterval(every); hold = null; });
+  return [
+    top(), bar(a, index), h('div', { class: 'resting' }, title, left),
+    h('div', { class: 'list' }, h('div', { class: 'row' }, photo(e), h('div', { class: 'grow' }, e.name, h('div', { class: 'm' }, `Set ${set + 1} of ${item.sets.length}, ${secs} s`)))),
+    stop,
+  ];
+}
+
+// Another exercise for the sets still to do. Sets already done stay, and so does the saved workout.
+async function swap(ctx, index) {
+  if (!flush()) return;
+  const old = ctx.state.active.items[index], id = await pickExercise(ctx, { title: 'Swap exercise', part: partOf(ctx.catalog.get(old.ex)) ?? '', except: old.ex });
+  if (!id) return;
+  const kind = ctx.kindOf(id), done = old.sets.filter(s => s.done), next = old.sets.find(s => !s.done);
+  const fresh = newItem(ctx, id, { sets: old.sets.length - done.length, reps: NEEDED[kind] === 'reps' ? String(next.reps ?? 10) : null, secs: kind === 'time' ? next.secs ?? 30 : null, rest: old.rest });
+  at = index + (done.length ? 1 : 0);
+  if (ctx.save(s => { s.active.items.splice(index, 1, ...(done.length ? [{ ...old, sets: done }] : []), fresh); })) { ctx.next(); toast('Swapped for this workout only.'); }
+}
 
 function doSet(ctx, a, { item: index, set: i }) {
   const u = ctx.state.profile.units, item = a.items[index], e = ctx.catalog.get(item.ex), { fields, inputs, read, commit } = setFields(ctx, active, index, i), last = lastSets(ctx.state, item.ex);
@@ -196,17 +249,21 @@ function doSet(ctx, a, { item: index, set: i }) {
     if (!flush()) return;
     const v = read();
     if (!v || !hasNeeded(v, e.kind, inputs)) return;
-    // The next sets start with this weight, unless they were planned with another
-    ctx.save(s => { const { sets } = s.active.items[index]; Object.assign(sets[i], v, { done: true }); for (const t of sets) if (!t.done && t.kg === was) t.kg = v.kg; });
-    const left = nextSet(ctx.state.active, at);
     if (ctx.state.profile.beep) allowSound();
-    setRest(ctx, left ? item.rest ?? ctx.state.profile.rest : null);
-    left ? ctx.next() : ctx.go('finish');
+    complete(ctx, index, i, v, was);
+  };
+  const time = () => {
+    if (!flush()) return;
+    const v = read();
+    if (!v || !hasNeeded(v, e.kind, inputs)) return;
+    if (ctx.state.profile.beep) allowSound();
+    hold = { index, set: i, secs: v.secs, go: Date.now() + READY * 1000 };
+    ctx.next();
   };
   return [
     top(), bar(a, index), h('h1', { style: 'font-size:calc(32 * var(--px));margin-bottom:12px' }, e.name),
     e.img.length > 0 && h('div', { class: 'photos', style: 'margin-bottom:2px' }, photo(e, 0, 'Start position'), photo(e, 1, 'Finish position')),
-    e.steps.length > 0 && button('How to do it', () => exerciseInfo(ctx, item.ex), 'link'),
+    h('div', { class: 'row' }, e.steps.length > 0 && button('How to do it', () => exerciseInfo(ctx, item.ex), 'link'), button('Swap exercise', () => swap(ctx, index), 'link')),
     h('div', { class: 'card', style: 'margin-top:6px' },
       h('div', { class: 'row' }, h('div', { class: 'n', style: 'font-size:calc(28 * var(--px))' }, `Set ${i + 1} of ${item.sets.length}`), button('Change sets', () => { if (flush()) ctx.go('sets/' + index); }, 'link')),
       h('p', null, show.doThis(item.target), last && ` Last time: ${show.set(last[i] ?? last.at(-1), u)}.`),
@@ -216,8 +273,9 @@ function doSet(ctx, a, { item: index, set: i }) {
         const add = button('Add weight', () => { add.replaceWith(step(key, n)); inputs[n].focus(); }, 'link', { style: 'margin-top:8px' });
         return add;
       })),
+    e.kind === 'time' && steady('Set done', done, 'btn soft gap'),
     notes(ctx, a), cancel(ctx),
-    foot('Set done', done),
+    e.kind === 'time' ? foot('Start timer', time) : foot('Set done', done),
   ];
 }
 

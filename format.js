@@ -10,6 +10,9 @@ export const kg = (v, u) => `${fromKg(v, u)} ${u}`;
 export const height = showHeight;
 export const kcal = v => (v === null ? 'no calorie estimate' : `about ${(Math.round(v / 5) * 5).toLocaleString()} kcal`);
 export const mins = m => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`);
+export const by = from => (from.coach ? `${from.program} from ${from.coach}` : from.program);
+// Tells apart workouts with the same name from different trainers
+export const named = w => w.name + (w.from ? `, ${w.from.coach || 'trainer'}` : '');
 export const time = (state, workout) => { const t = howLong(state, workout); return `${t.usual ? 'usually' : 'about'} ${mins(t.mins)}`; };
 export const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;

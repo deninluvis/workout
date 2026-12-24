@@ -81,14 +81,15 @@ test('received workouts remember the trainer, and a newer version replaces the o
   d.workouts = [wk('mine', 'Upper')];
   f.importProgram(d, send(), { start: '2026-12-28', asPlan: true });
   const got = d.workouts.filter(w => w.from); assert.equal(got.length, 2);
-  assert.deepEqual([got[0].from.coach, got[0].from.program, got[0].name], ['Sam', 'Beginner', 'Upper (2)']);
+  assert.deepEqual([got[0].from.coach, got[0].from.program, got[0].name], ['Sam', 'Beginner', 'Upper']);
   assert.deepEqual(checkState(d).workouts, d.workouts, 'kept when saved');
   // the trainer changes one workout, drops one and adds one
   const p = s.programs[0]; p.workouts[0].items[0].sets = 5; p.workouts[1] = wk('z', 'Legs');
   assert.equal(f.isUpdate(d, send()), true);
   f.importProgram(d, send(), { start: '2027-01-04', asPlan: true });
-  assert.deepEqual(d.workouts.map(w => w.name), ['Upper', 'Upper (2)', 'Legs']);
+  assert.deepEqual(d.workouts.map(w => w.name), ['Upper', 'Upper', 'Legs']);
   assert.equal(d.workouts[1].id, got[0].id, 'same id, so its history stays linked'); assert.equal(d.workouts[1].items[0].sets, 5); assert.equal(d.plan.days[0], got[0].id);
+  assert.deepEqual(d.plan.from, { id: 'p1', program: 'Beginner', coach: 'Sam' }); assert.deepEqual(checkState(d).plan, d.plan);
   // another program, or a file from before 1.4.0, never replaces anything
   p.id = 'p2'; assert.equal(f.isUpdate(d, send()), false); f.importProgram(d, send(), { asPlan: false }); assert.equal(d.workouts.length, 5);
   const old = { ...send(), id: '' }; for (const _ of [1, 2]) { assert.equal(f.isUpdate(d, old), false); f.importProgram(d, old, { asPlan: false }); } assert.equal(d.workouts.length, 9);

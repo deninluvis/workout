@@ -122,3 +122,14 @@ test('time taken uses the person\'s own average once there is one', () => {
   d.sessions = [{ ...session('a', '2026-12-01T10:00', [], 'w'), mins: 38 }, { ...session('b', '2026-12-02T10:00', [], 'w'), mins: 42 }, { ...session('c', '2026-12-02T10:00', [], 'x'), mins: 90 }];
   assert.deepEqual(p.howLong(d, w), { mins: 40, usual: true });
 });
+
+test('a new program says which running one it pauses', () => {
+  const d = blank(), run = (id, start, weeks) => ({ ...d.plan, kind: 'day', start, weeks, from: { id, program: id, coach: 'Sam' } });
+  assert.equal(p.pausedBy(d, 'b', '2026-12-28', 2), null, 'no program running');
+  d.earlierPlans = [d.plan]; d.plan = run('a', '2026-12-28', 6); // ends 2027-02-08
+  assert.deepEqual(p.pausedBy(d, 'b', '2027-01-04', 2), { from: d.plan.from, until: '2027-01-18' });
+  assert.equal(p.pausedBy(d, 'b', '2027-01-04', 8).until, null, 'over before the new one ends');
+  assert.equal(p.pausedBy(d, 'b', '2027-02-08', 2), null, 'starts after it ends');
+  assert.equal(p.pausedBy(d, 'b', '2026-12-14', 2), null, 'ends before it starts');
+  assert.equal(p.pausedBy(d, 'a', '2027-01-04', 2), null, 'a newer version of the same program');
+});

@@ -52,12 +52,12 @@ const pickSort = now => dialog('Sort by', close => [
 ]);
 
 // Resolves with an exercise id, or null
-export const pickExercise = ctx => dialog('Add exercise', close => {
+export const pickExercise = (ctx, { title = 'Add exercise', part = '', except } = {}) => dialog(title, close => {
   const s = ctx.state, u = s.profile.units, results = h('div'), recent = new Map();
   for (const x of s.sessions) for (const i of x.items) recent.set(i.ex, Math.max(recent.get(i.ex) ?? 0, x.start));
-  let filter = { part: '', equip: s.profile.filter }, sort = s.profile.sort, shown = 40;
+  let filter = { part, equip: s.profile.filter }, sort = s.profile.sort, shown = 40;
   const query = h('input', { type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', autocomplete: 'off', oninput: () => { shown = 40; draw(); } });
-  const find = f => sortBy(search(ctx.catalog.all().filter(e => (!f.part || partOf(e) === f.part) && matches(e, f.equip, s.profile.equipment)), query.value), sort, recent);
+  const find = f => sortBy(search(ctx.catalog.all().filter(e => e.id !== except && (!f.part || partOf(e) === f.part) && matches(e, f.equip, s.profile.equipment)), query.value), sort, recent);
   const filterButton = button('', async () => {
     const next = await pickFilter(filter, f => find(f).length);
     if (!next) return;
@@ -87,6 +87,6 @@ export const pickExercise = ctx => dialog('Add exercise', close => {
   draw();
   return [
     h('div', { class: 'row' }, button('Cancel', () => close(), 'link'), button('Create my own exercise', async () => { const id = await createOwn(ctx); if (id) close(id); }, 'link')),
-    h('h1', null, 'Add exercise'), query, h('div', { class: 'row', style: 'margin:10px 0 14px;align-items:stretch' }, filterButton, sortButton), results,
+    h('h1', null, title), query, h('div', { class: 'row', style: 'margin:10px 0 14px;align-items:stretch' }, filterButton, sortButton), results,
   ];
 }, { full: true });
