@@ -2,7 +2,7 @@ import { dayKey, mondayOf, addDays, newBests } from '../lib/plan.js';
 import { parseNum } from '../lib/calc.js';
 import { h, button, field, number, seg, back, line, best, ask, toast } from '../ui.js';
 import * as show from '../format.js';
-import { exerciseCard, addExercise, burned, startWorkout, flush } from './log.js';
+import { exerciseCard, addExercise, burned, startWorkout, flush, noteBox } from './log.js';
 
 let shown = 60;
 
@@ -42,6 +42,7 @@ export function session(ctx, id) {
     h('div', { class: 'gap' }, seg('Effort', [['light', 'Light'], ['moderate', 'Moderate'], ['hard', 'Hard']], x.effort, v => change(y => { y.effort = v; }))),
     x.items.map((_, i) => exerciseCard(ctx, find, i, { live: false, onsaved: describe })),
     button('Add exercise', () => addExercise(ctx, find), 'btn soft gap'),
+    noteBox(ctx, find, 'Note'),
     button('Do it again', () => flush() && startWorkout(ctx, { id: x.workoutId, name: x.name, items: find(ctx.state).items.map(i => ({ ex: i.ex, sets: Math.max(1, i.sets.length), reps: null, secs: null, rest: i.rest })) }), 'btn gap'),
     button('Delete workout', async () => { if (await ask('Delete this workout from your history? This cannot be undone.', 'Delete')) { ctx.save(s => { s.sessions = s.sessions.filter(y => y.id !== id); }); ctx.go('history'); } }, 'btn danger gap'),
   ];

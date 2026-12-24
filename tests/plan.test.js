@@ -72,3 +72,30 @@ test('unknown calories stay unknown', () => {
   const d = blank(); d.sessions = [{ ...session('s', '2026-12-22T10:00', [set(20, 5)]), kcal: null }];
   assert.equal(p.weekSummary(d, at('2026-12-24T09:00')).kcal, null);
 });
+
+test('weeks in a row at the goal', () => {
+  const d = blank(); d.profile.goal = 2;
+  const now = at('2026-12-24T09:00'), on = (...days) => { d.sessions = days.map((x, i) => session('s' + i, x + 'T10:00', [set(20, 5)])); return p.weekStreak(d, now); };
+  assert.equal(on(), 0);
+  assert.equal(on('2026-12-14', '2026-12-20', '2026-12-07', '2026-12-08'), 2, 'this week is not over, so it does not break the streak');
+  assert.equal(on('2026-12-14', '2026-12-20', '2026-12-21', '2026-12-23'), 2);
+  assert.equal(on('2026-12-14', '2026-12-07', '2026-12-08'), 0, 'one workout short last week');
+});
+
+test('backup reminder after 30 days, only when there is something new', () => {
+  const d = blank(), due = when => p.backupDue(d, at(when));
+  assert.equal(due('2026-12-24T09:00'), false);
+  d.sessions = [session('s', '2026-11-01T10:00', [set(20, 5)])];
+  assert.equal(due('2026-11-30T09:00'), false); assert.equal(due('2026-12-02T09:00'), true);
+  d.lastBackup = at('2026-11-05T10:00'); assert.equal(due('2026-12-24T09:00'), false, 'nothing new since the backup');
+  d.sessions.push(session('t', '2026-11-20T10:00', [set(20, 5)]));
+  assert.equal(due('2026-11-30T09:00'), false); assert.equal(due('2026-12-06T09:00'), true);
+});
+
+test('the latest note for the same workout comes back', () => {
+  const d = blank(), add = (id, start, workoutId, note, name = 'Push') => d.sessions.push({ ...session(id, start, [set(20, 5)], workoutId), name, note });
+  add('a', '2026-12-01T10:00', 'w', 'Seat 4'); add('b', '2026-12-08T10:00', 'w', ''); add('c', '2026-12-09T10:00', 'x', 'Other'); add('d', '2026-12-02T10:00', null, 'Common', 'Core');
+  assert.equal(p.lastNote(d, { workoutId: 'w', name: 'Renamed' }).note, 'Seat 4');
+  assert.equal(p.lastNote(d, { workoutId: null, name: 'Core' }).note, 'Common');
+  assert.equal(p.lastNote(d, { workoutId: null, name: 'Push' }), null);
+});

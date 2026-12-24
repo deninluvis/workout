@@ -40,8 +40,17 @@ const ctx = {
   save(fn) { try { return store.update(fn); } catch (e) { toast(e.message); return false; } },
   go(route) { if (location.hash === '#/' + route) draw(); else location.hash = '#/' + route; },
   // Redraws in place, keeping scroll and focus
-  refresh() { const y = scrollY, id = document.activeElement?.id; draw(); scrollTo(0, y); if (id) document.getElementById(id)?.focus({ preventScroll: true }); },
+  refresh() { const y = main.scrollTop, id = document.activeElement?.id; draw(); main.scrollTop = y; if (id) document.getElementById(id)?.focus({ preventScroll: true }); },
 };
+
+// Keeps the screen on while logging. The phone drops this by itself when the app is hidden, and may
+// refuse until the first tap, so it is asked for again on every redraw.
+let awake = null;
+function stayAwake() {
+  const want = location.hash === '#/log' && Boolean(store.state.active) && store.state.profile.awake && !document.hidden;
+  if (want && !awake) awake = navigator.wakeLock?.request('screen').catch(() => { awake = null; });
+  else if (!want && awake) { awake.then(lock => lock?.release()); awake = null; }
+}
 
 let stop = null;
 function draw() {
@@ -52,11 +61,12 @@ function draw() {
   main.replaceChildren(...[render(Object.assign(ctx, { onleave: fn => { stop = fn; } }), ...params)].flat(9).filter(Boolean));
   tabs.hidden = !ready || tab === null;
   tabs.replaceChildren(...TABS.map(([id, label]) => h('a', { href: '#/' + id, 'aria-current': id === tab && 'page' }, icon(id, 24), label)));
+  stayAwake();
 }
 let at = location.href;
 addEventListener('hashchange', () => {
   if (leaveDialog()) return history.pushState(null, '', at); // stay on this page
-  at = location.href; draw(); scrollTo(0, 0);
+  at = location.href; draw(); main.scrollTop = 0;
 });
 addEventListener('storage', () => { store.reload(); if (!document.querySelector('dialog[open]')) ctx.refresh(); });
 
@@ -64,6 +74,7 @@ const today = () => new Date().toDateString();
 let drawnOn = today();
 function checkDay() { if (expirePlan(structuredClone(store.state), Date.now())) ctx.save(s => { expirePlan(s, Date.now()); }); }
 document.addEventListener('visibilitychange', () => {
+  stayAwake();
   if (document.hidden) return log.flush();
   if (drawnOn === today()) return;
   drawnOn = today(); checkDay(); if (!document.querySelector('dialog[open]')) ctx.refresh();

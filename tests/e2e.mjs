@@ -184,6 +184,44 @@ const tests = {
     await p.tab('Settings'); await has(p, 'Version 1.1.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
     await link.scrollIntoViewIfNeeded(); await p.shot('18-version');
   },
+  async 'menu stays at the bottom'() {
+    const p = await person(); await setup(p, 'Alex');
+    for (const n of ['Home', 'History', 'Progress', 'Settings', 'History']) {
+      await p.tab(n); await p.page.mouse.move(200, 400); await p.page.mouse.wheel(0, 900); await p.page.waitForTimeout(150);
+      // The page itself must never scroll: that is what makes Safari shrink its address bar and misplace the menu
+      assert.deepEqual(await p.page.evaluate(() => [scrollY, document.documentElement.scrollHeight - innerHeight, document.getElementById('tabs').getBoundingClientRect().bottom - innerHeight]), [0, 0, 0], n);
+    }
+    await p.tab('Settings'); await has(p, 'Version'); await p.page.getByText(/^Version/).scrollIntoViewIfNeeded();
+    const gap = await p.page.evaluate(() => document.getElementById('tabs').getBoundingClientRect().top - [...document.querySelectorAll('main a')].at(-1).getBoundingClientRect().bottom); assert.ok(gap >= 0 || await p.page.evaluate(() => { const m = document.querySelector('main'); m.scrollTo(0, 1e6); return document.getElementById('tabs').getBoundingClientRect().top >= [...m.querySelectorAll('a')].at(-1).getBoundingClientRect().bottom; }));
+    await p.tab('Home'); await p.b('Start workout').click(); await p.b('Start Gym push').click(); await p.page.locator('#add-3').scrollIntoViewIfNeeded(); const before = await p.page.evaluate(() => document.querySelector('main').scrollTop);
+    assert.ok(before > 0); await p.page.locator('#add-3').click(); assert.ok(Math.abs(await p.page.evaluate(() => document.querySelector('main').scrollTop) - before) < 5, 'adding a set keeps the place');
+  },
+  async 'notes, screen and beep'() {
+    const p = await person();
+    await p.context.addInitScript(() => {
+      window.locks = 0; window.beeps = 0;
+      Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { locks++; return { release: async () => { locks--; } }; } } });
+      const start = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { beeps++; return start.apply(this, a); };
+    });
+    await p.page.reload(); await setup(p, 'Alex'); await seed(p, s => { s.profile.rest = 1; });
+    const awake = () => p.page.evaluate(() => locks), beeps = () => p.page.evaluate(() => beeps);
+    await seed(p, s => { s.workouts = [{ id: 'w1', name: 'Quick', note: '', items: [{ ex: 'Pushups', sets: 3, reps: '10', secs: null, rest: null }] }]; });
+    await p.b('Start workout').click(); await p.b('Start Quick').click(); await has(p, 'Discard workout'); await p.page.waitForTimeout(50);
+    assert.equal(await awake(), 1); await p.b('Pushups set 1 done').click(); await p.page.waitForTimeout(1800); assert.ok(await beeps() > 0, 'beeps when rest ends'); assert.equal(await awake(), 1, 'one lock, however often the page redraws');
+    await p.page.getByLabel('Note for next time').pressSequentially('Seat height 4'); await p.shot('19-note'); await p.b('Finish').evaluate(e => e.click()); await p.b('Save workout').click(); await has(p, 'This week'); assert.equal(await awake(), 0);
+    assert.equal((await state(p)).sessions[0].note, 'Seat height 4');
+    await p.tab('History'); await p.page.getByRole('link', { name: /Quick/ }).click(); const box = p.page.getByLabel('Note', { exact: true }); assert.equal(await box.inputValue(), 'Seat height 4'); await box.fill('Seat height 5'); await p.tab('Settings');
+    await has(p, 'During a workout'); await p.page.getByLabel('Keep the screen on').uncheck(); await p.page.getByLabel('Beep when rest ends').uncheck(); await p.shot('20-workout-settings');
+    await p.page.reload(); await p.tab('Settings'); assert.equal(await p.page.getByLabel('Keep the screen on').isChecked(), false);
+    await p.tab('Home'); await p.b('Start workout').click(); await p.b('Start Quick').click(); await has(p, 'Seat height 5'); await p.shot('21-last-note');
+    await p.b('Pushups set 1 done').click(); await p.page.waitForTimeout(1800); assert.deepEqual([await awake(), await beeps()], [0, 0], 'both can be turned off');
+  },
+  async 'streak and backup reminder'() {
+    const p = await person(); await setup(p, 'Alex'); assert.ok(!(await p.text()).includes('Back up'));
+    await seed(p, s => { s.profile.goal = 1; for (const d of [35, 28, 21, 14, 7]) s.sessions.push({ id: 's' + d, name: 'Core', workoutId: null, start: Date.now() - d * 864e5, mins: 30, effort: 'moderate', kcal: 200, items: [{ ex: 'Plank', rest: null, sets: [{ kg: null, reps: null, secs: 45, mins: null, km: null, done: true }] }] }); });
+    await has(p, '5 weeks in a row'); await p.shot('22-streak'); await has(p, /30 days/); await download(p, () => p.b('Back up now').click());
+    await p.b('Back up now').waitFor({ state: 'detached' }); assert.ok((await state(p)).lastBackup > 0);
+  },
   async 'works offline'() {
     const p = await person(); await setup(p, 'Alex'); await p.page.evaluate(() => navigator.serviceWorker.ready); await p.page.reload(); await p.page.waitForTimeout(500);
     await p.b('Start workout').click(); await p.b('Open Full body, no equipment').click(); await p.b('Close').click();

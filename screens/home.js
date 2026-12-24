@@ -1,8 +1,9 @@
 import { bmi, healthyRange, restingKcal, fromKg } from '../lib/calc.js';
-import { todaysWorkout, weekSummary, latestBest, bodyFacts, dayKey, addDays } from '../lib/plan.js';
+import { todaysWorkout, weekSummary, weekStreak, backupDue, latestBest, bodyFacts, dayKey, addDays } from '../lib/plan.js';
 import { h, svg, icon, button, line, best } from '../ui.js';
 import * as show from '../format.js';
 import { logBody } from './progress.js';
+import { backUp } from './settings.js';
 
 const greeting = hour => (hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -30,14 +31,15 @@ function todayCard(ctx, now) {
 }
 
 function weekCard(s, now) {
-  const w = weekSummary(s, now), today = (new Date(now).getDay() + 6) % 7, names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const w = weekSummary(s, now), streak = weekStreak(s, now), today = (new Date(now).getDay() + 6) % 7, names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const said = { done: 'done', plan: 'planned', rest: 'rest', none: 'no workout' };
   return [
     h('div', { class: 'row' }, h('h2', null, 'This week'), h('span', { class: 'm', style: 'margin-top:14px' }, `${w.count} of ${show.plural(s.profile.goal, 'workout')}`)),
     h('div', { class: 'card' },
       h('div', { class: 'week' }, w.days.map((d, i) => h('div', { class: i === today && 'now', role: 'img', 'aria-label': `${names[i]}: ${said[d]}` }, h('b', null, names[i][0]), h('div', { class: 'day ' + d }, d === 'done' ? icon('tick', 18) : d === 'plan' ? null : '–')))),
       h('div', { class: 'row split' }, h('div', null, h('div', { class: 'n' }, show.mins(w.mins)), h('div', { class: 'm' }, 'active time')),
-        h('div', { class: 'right' }, h('div', { class: 'n' }, w.kcal === null ? 'Not set' : show.kcal(w.kcal)), h('div', { class: 'm' }, w.kcal === null ? 'log weight for calories' : 'estimated burn')))),
+        h('div', { class: 'right' }, h('div', { class: 'n' }, w.kcal === null ? 'Not set' : show.kcal(w.kcal)), h('div', { class: 'm' }, w.kcal === null ? 'log weight for calories' : 'estimated burn'))),
+      streak > 1 && h('p', { class: 'split' }, `${streak} weeks in a row at your goal`)),
   ];
 }
 
@@ -66,7 +68,9 @@ export function render(ctx) {
   return [
     h('div', { class: 'm', style: 'font-size:16px' }, new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })),
     h('h1', null, greeting(new Date(now).getHours()) + (s.profile.name ? ', ' + s.profile.name : '')),
-    todayCard(ctx, now), weekCard(s, now), bodyCard(ctx, now),
+    todayCard(ctx, now),
+    backupDue(s, now) && h('div', { class: 'card gap row' }, h('p', { class: 'grow' }, 'No backup for 30 days. Your log is only on this phone.'), button('Back up now', () => backUp(ctx), 'btn soft small')),
+    weekCard(s, now), bodyCard(ctx, now),
     top && [h('h2', null, 'Latest improvement'), h('a', { class: 'card', style: 'display:block', href: '#/progress/' + encodeURIComponent(top.ex) }, line(ctx.catalog.get(top.ex).name, show.best(top, s.profile.units), best()))],
   ];
 }

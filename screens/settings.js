@@ -17,17 +17,24 @@ const filePicker = (label, look, onfile) => h('label', { class: 'file ' + look[0
   try { if (file.size > 2e7) throw new Error('This file is too large.'); await onfile(await file.text()); } catch (err) { toast(err.message); }
 } }));
 
+export async function backUp(ctx) {
+  if (await shareOrDownload(`workout-backup-${dayKey(Date.now())}.json`, exportBackup(ctx.state))) { ctx.save(d => { d.lastBackup = Date.now(); }); ctx.refresh(); }
+}
+
 export function render(ctx) {
   const s = ctx.state, p = s.profile;
+  const toggle = (key, title, sub) => h('label', { class: 'row' }, h('div', { class: 'grow' }, title, sub && h('div', { class: 'm' }, sub)), h('input', { type: 'checkbox', checked: p[key], onchange: e => { const on = e.target.checked; ctx.save(d => { d.profile[key] = on; }); } }));
   return [
     h('h1', null, 'Settings'),
-    h('div', { class: 'list' }, nav('#/profile', 'Profile', 'Name, age, sex, units, weekly goal'), nav('#/plan', 'My plan', PLAN[s.plan.kind]), nav('#/equipment', 'My equipment', p.equipment.map(e => EQUIPMENT[e]).join(', ') || 'None ticked'), nav('#/rest', 'Rest timer', p.rest ? `${p.rest} seconds` : 'Off')),
+    h('div', { class: 'list' }, nav('#/profile', 'Profile', 'Name, age, sex, units, weekly goal'), nav('#/plan', 'My plan', PLAN[s.plan.kind]), nav('#/equipment', 'My equipment', p.equipment.map(e => EQUIPMENT[e]).join(', ') || 'None ticked')),
+    h('h2', null, 'During a workout'),
+    h('div', { class: 'list' }, nav('#/rest', 'Rest timer', p.rest ? `${p.rest} seconds` : 'Off'), toggle('awake', 'Keep the screen on', 'Uses more battery'), toggle('beep', 'Beep when rest ends', 'Silent if your phone is on silent')),
     h('h2', null, 'Share with friends'),
     h('div', { class: 'list' }, nav('#/share', 'Share my workouts', 'Send one or more of your workouts'), nav('#/import', 'Import a file', 'From a friend or your trainer')),
     h('h2', null, 'For trainers'), h('div', { class: 'list' }, nav('#/programs', 'Client programs', 'Build schedules to send to clients')),
     h('h2', null, 'My data'),
     h('div', { class: 'list' },
-      h('button', { type: 'button', onclick: async () => { if (await shareOrDownload(`workout-backup-${dayKey(Date.now())}.json`, exportBackup(s))) { ctx.save(d => { d.lastBackup = Date.now(); }); ctx.refresh(); } } }, h('div', { class: 'grow' }, 'Back up everything', h('div', { class: 'm' }, s.lastBackup ? 'Last backup: ' + show.day(s.lastBackup) : 'No backup yet')), icon('next', 18)),
+      h('button', { type: 'button', onclick: () => backUp(ctx) }, h('div', { class: 'grow' }, 'Back up everything', h('div', { class: 'm' }, s.lastBackup ? 'Last backup: ' + show.day(s.lastBackup) : 'No backup yet')), icon('next', 18)),
       filePicker('Restore a backup', ['', h('div', { class: 'grow' }, 'Restore a backup', h('div', { class: 'm' }, 'Replaces what is on this phone'))], async content => {
         const file = readFile(content, ctx.catalog.ids);
         if (file.type !== 'backup') throw new Error('This is a workout file, not a backup. Use Import a file instead.');

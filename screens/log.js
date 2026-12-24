@@ -1,6 +1,6 @@
 import { parseNum, toKg, fromKg, sessionKcal } from '../lib/calc.js';
 import { cardioMet } from '../lib/catalog.js';
-import { lastSets, newBests, afterFinish, bodyFacts } from '../lib/plan.js';
+import { lastNote, lastSets, newBests, afterFinish, bodyFacts } from '../lib/plan.js';
 import { newId } from '../lib/store.js';
 import { h, icon, button, field, number, seg, line, best, ask, toast } from '../ui.js';
 import * as show from '../format.js';
@@ -17,6 +17,13 @@ const metOf = ctx => id => (ctx.kindOf(id) === 'cardio' ? cardioMet(id) : null);
 // tapping a button on a phone does not always end the typing.
 let typing = null;
 export function flush() { const save = typing; typing = null; return !save || save(); }
+
+export function noteBox(ctx, find, label) {
+  const save = () => { ctx.save(s => { find(s).note = box.value.trim(); }); return true; };
+  const box = h('textarea', { id: 'note', maxlength: 1000, oninput: () => { typing = save; }, onchange: () => { if (typing === save) flush(); } });
+  box.value = find(ctx.state).note;
+  return h('div', { class: 'gap' }, field(label, box));
+}
 
 export const burned = (ctx, session) => { const k = sessionKcal(session, bodyFacts(ctx.state, session.start), metOf(ctx)); return k === null ? null : Math.round(k); };
 
@@ -65,6 +72,7 @@ export function exerciseCard(ctx, find, index, { live, onsaved = () => {} }) {
       if (!v) return;
       if (done && !v[NEEDED[e.kind]]) { inputs[fields.indexOf(NEEDED[e.kind])].focus(); return toast(`Enter the ${{ reps: 'reps', secs: 'seconds', mins: 'minutes' }[NEEDED[e.kind]]} first.`); }
       commit({ done });
+      if (live && done && ctx.state.profile.beep) allowSound();
       if (live) setRest(done ? item.rest ?? ctx.state.profile.rest : null);
       ctx.refresh();
     } }, icon('tick'));
@@ -96,12 +104,30 @@ export async function addExercise(ctx, find) {
 let restEnd = Number(sessionStorage.getItem('rest')) || null;
 function setRest(seconds) { restEnd = seconds ? Date.now() + seconds * 1000 : null; restEnd ? sessionStorage.setItem('rest', restEnd) : sessionStorage.removeItem('rest'); }
 
+// Phones only allow sound that a tap has started, so ticking a set gets it ready
+let sound = null;
+function allowSound() {
+  if (navigator.audioSession) navigator.audioSession.type = 'ambient'; // play over the person's music, do not stop it
+  sound ??= window.AudioContext && new AudioContext();
+  sound?.resume().catch(() => {});
+}
+function beep() {
+  if (sound?.state !== 'running') return;
+  for (const at of [0, .25, .5]) {
+    const tone = sound.createOscillator(), volume = sound.createGain(), t = sound.currentTime + at;
+    tone.frequency.value = 880;
+    volume.gain.setValueAtTime(.4, t); volume.gain.exponentialRampToValueAtTime(.001, t + .18);
+    tone.connect(volume).connect(sound.destination);
+    tone.start(t); tone.stop(t + .2);
+  }
+}
+
 const active = s => s.active;
 
 export function render(ctx) {
   const a = ctx.state.active;
   if (!a) { queueMicrotask(() => ctx.go('home')); return []; }
-  const all = a.items.flatMap(i => i.sets), status = h('div', { class: 'm', style: 'margin:4px 0 0' }), note = ctx.state.workouts.find(w => w.id === a.workoutId)?.note;
+  const all = a.items.flatMap(i => i.sets), status = h('div', { class: 'm', style: 'margin:4px 0 0' }), note = ctx.state.workouts.find(w => w.id === a.workoutId)?.note, before = lastNote(ctx.state, a);
   const left = h('div', { class: 'n', style: 'font-size:38px', role: 'timer' });
   const timer = h('div', { class: 'timer' }, h('div', { class: 'row' }, h('div', null, h('div', { class: 'm' }, 'Rest'), left),
     h('div', { class: 'row' }, button('+15 s', () => { setRest(Math.max(0, (restEnd - Date.now()) / 1000) + 15); tick(); }, 'btn soft small'), button('Skip', () => { setRest(null); tick(); }, 'btn soft small'))));
@@ -111,7 +137,7 @@ export function render(ctx) {
     const seconds = restEnd ? Math.ceil((restEnd - Date.now()) / 1000) : null;
     timer.hidden = seconds === null || seconds < -30;
     left.textContent = seconds > 0 ? show.clock(seconds) : 'Go';
-    if (seconds !== null && seconds <= 0 && !over) { over = true; navigator.vibrate?.([200, 100, 200]); }
+    if (seconds !== null && seconds <= 0 && !over) { over = true; navigator.vibrate?.([200, 100, 200]); if (ctx.state.profile.beep && seconds > -5) beep(); }
     if (seconds > 0) over = false;
   }
   tick();
@@ -124,8 +150,10 @@ export function render(ctx) {
       ctx.go('finish');
     }, 'btn soft small')),
     h('h1', { style: 'margin:0' }, a.name), status, note && h('p', { style: 'margin-top:10px;white-space:pre-wrap' }, note),
+    before && h('div', { class: 'card gap' }, h('div', { class: 'm' }, `Your note, ${show.day(before.start)}`), h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, before.note)),
     a.items.map((_, i) => exerciseCard(ctx, active, i, { live: true })),
     button('Add exercise', () => addExercise(ctx, active), 'btn soft gap'),
+    noteBox(ctx, active, 'Note for next time'),
     button('Discard workout', async () => { if (await ask('Discard this workout? Its sets are not saved.', 'Discard')) { setRest(null); ctx.save(s => { s.active = null; }); ctx.go('home'); } }, 'btn danger gap'),
     timer,
   ];
