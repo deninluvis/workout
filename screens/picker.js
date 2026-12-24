@@ -58,4 +58,4 @@ export const pickExercise = ctx => dialog('Add exercise', close => {
     h('div', { class: 'row' }, button('Cancel', () => close(), 'link'), button('Create my own exercise', async () => { const id = await createOwn(ctx); if (id) close(id); }, 'link')),
     h('h1', null, 'Add exercise'), query, chips, results,
   ];
-}, true);
+}, { full: true });

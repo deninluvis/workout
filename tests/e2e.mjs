@@ -22,7 +22,7 @@ const problems = [];
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 async function person(opts = {}) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true, ...opts });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true, deviceScaleFactor: shots ? 2 : 1, ...opts });
   if (!shots) await context.route('https://raw.githubusercontent.com/**', r => r.fulfill({ body: PIXEL, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }));
   context.setDefaultTimeout(4000);
   const page = await context.newPage();
@@ -146,6 +146,36 @@ const tests = {
     for (const n of ['Day A', 'Day B']) await p.page.getByLabel('Add a workout to the order').selectOption({ label: n });
     await p.tab('Home'); await has(p, 'Day A'); await p.b('Start workout').click(); await p.shot('16-choose'); await p.b('Start Day A').click(); await p.b('Pushups set 1 done').click(); await p.b('Finish').click(); await p.b('Save workout').click(); await has(p, 'Day B');
     await p.b('Start workout').click(); await p.b('Open Day B').click(); await p.b('Delete').click(); await p.b('Delete workout').click(); await p.b('Open Day B').waitFor({ state: 'detached' }); assert.deepEqual((await state(p)).plan.order, ['A']);
+  },
+  async 'nothing typed is lost'() {
+    const p = await person(); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.b('Start Dumbbell full body').click();
+    const kg = n => p.page.getByLabel(`Dumbbell Lunges set ${n} kg`), press = n => p.b(n).evaluate(e => e.click()); // a tap that does not move focus, as on iPhone
+    await has(p, 'Target: 3 sets of 10 reps');
+    await kg(1).pressSequentially('40'); await press('Dumbbell Lunges set 2 done'); assert.equal(await kg(1).inputValue(), '40');
+    await kg(3).pressSequentially('42'); await p.page.locator('#add-0').evaluate(e => e.click()); assert.equal(await kg(3).inputValue(), '42'); assert.equal(await kg(4).inputValue(), '42');
+    await p.b('Dumbbell Lunges set 1 done').click(); await p.b('Finish').click(); await p.b('Save workout').click();
+    await p.tab('History'); await p.page.getByRole('link', { name: /Dumbbell full body/ }).click(); await kg(1).click(); await p.page.keyboard.type('50');
+    await p.page.getByLabel('Dumbbell Lunges set 1 reps').click(); await p.page.keyboard.type('12'); await p.page.locator('#add-0').click(); await p.page.getByLabel('Minutes', { exact: true }).fill('45'); await p.tab('Home');
+    const s = (await state(p)).sessions[0], first = s.items[0].sets[0]; assert.deepEqual([first.kg, first.reps, s.mins], [50, 12, 45]); assert.equal(s.items[0].sets.length, 3);
+  },
+  async 'leaving an editor asks first'() {
+    const p = await person(); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.b('Create new workout').click(); await p.page.getByLabel('Workout name').fill('Draft');
+    await p.page.goBack(); await has(p, /Discard your changes/); await p.b('Keep editing').click(); assert.equal(await p.page.getByLabel('Workout name').inputValue(), 'Draft');
+    await p.page.keyboard.press('Escape'); await p.b('Keep editing').click(); await p.b('Cancel').click(); await p.b('Discard changes').click(); await p.page.getByLabel('Workout name').waitFor({ state: 'detached' }); await has(p, 'Common workouts');
+    await p.b('Create new workout').click(); await p.b('Cancel').click(); await p.page.getByLabel('Workout name').waitFor({ state: 'detached' });
+    await p.b('Open Core').click(); await p.page.goBack(); await p.b('Close').waitFor({ state: 'detached' }); await has(p, 'Common workouts');
+  },
+  async 'full storage is never called saved'() {
+    const p = await person(); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.b('Start Core').click(); await p.b('Plank set 1 done').click(); await p.b('Finish').click();
+    await p.page.evaluate(() => { window.real = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('QuotaExceededError'); }; });
+    await p.b('Save workout').click(); await has(p, /Could not save/); await p.page.waitForTimeout(100); assert.ok(!(await p.text()).includes('Workout saved'));
+    await p.page.evaluate(() => { Storage.prototype.setItem = window.real; }); await p.b('Save workout').click(); await has(p, 'This week'); assert.equal((await state(p)).sessions.length, 1);
+  },
+  async 'body log details'() {
+    const p = await person(); await p.b('lb, ft').click(); await setup(p, 'Lee', '164', '5\u201910\u201d');
+    await seed(p, s => { s.body.unshift({ date: new Date(Date.now() - 90 * 864e5).toLocaleDateString('sv'), kg: 165 / 2.2046226218, cm: null }); });
+    await has(p, /^1 lb less than on /); await p.tab('Progress'); await p.page.locator('main').getByRole('link', { name: 'Body' }).click();
+    await p.page.getByRole('button', { name: /^Edit/ }).last().click(); await p.page.getByLabel('Date').fill(new Date().toLocaleDateString('sv')); await p.b('Save entry').click(); await has(p, /already an entry/); await p.b('Cancel').last().click(); assert.equal((await state(p)).body.length, 2);
   },
   async 'works offline'() {
     const p = await person(); await setup(p, 'Alex'); await p.page.evaluate(() => navigator.serviceWorker.ready); await p.page.reload(); await p.page.waitForTimeout(500);

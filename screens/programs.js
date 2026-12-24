@@ -8,9 +8,14 @@ import { editWorkout, blankWorkout } from './editor.js';
 
 const blank = () => ({ id: newId(), name: '', client: '', weeks: 4, message: '', days: Array(7).fill(null), workouts: [], sent: null });
 
-const editProgram = (ctx, original) => dialog('Program', close => {
-  const p = structuredClone(original), schedule = h('div', { class: 'list' }), used = h('div');
+const editProgram = (ctx, original) => {
+  const p = structuredClone(original), before = JSON.stringify(p);
+  let current = () => p;
+  return dialog('Program', (close, leave) => {
+  const schedule = h('div', { class: 'list' }), used = h('div');
   const name = text({ value: p.name, placeholder: 'For example, Beginner strength' }), client = text({ value: p.client }), weeks = number({ value: p.weeks, inputmode: 'numeric', maxlength: 3 }), message = h('textarea', { maxlength: 2000, value: p.message });
+
+  current = () => ({ ...p, name: name.value, client: client.value, weeks: parseNum(weeks.value), message: message.value });
 
   async function pick(day, value) {
     let workout = null;
@@ -39,14 +44,15 @@ const editProgram = (ctx, original) => dialog('Program', close => {
     close(Object.assign(p, { name: name.value.trim(), client: client.value.trim(), weeks: n, message: message.value.trim() }));
   }
   return [
-    h('div', { class: 'row' }, button('Cancel', () => close(), 'link'), button('Save', save, 'link')),
+    h('div', { class: 'row' }, button('Cancel', leave, 'link'), button('Save', save, 'link')),
     h('h1', null, original.name ? 'Edit program' : 'New program'), field('Program name', name),
     h('div', { class: 'row gap' }, field('Client', client), field('Weeks', weeks)),
     h('h2', null, 'Weekly schedule'), schedule, h('p', { class: 'm', style: 'margin:10px 2px 0' }, 'The same week repeats for the whole program.'), used,
     h('div', { class: 'gap' }, field('Message to client', message)), h('p', { class: 'm', style: 'margin-top:8px' }, "The client's name stays on your phone. It is not in the file."),
     h('div', { class: 'gap' }, button('Save program', save)),
   ];
-}, true);
+}, { full: true, dirty: () => JSON.stringify(current()) !== before });
+};
 
 export function render(ctx) {
   const list = ctx.state.programs;

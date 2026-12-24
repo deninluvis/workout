@@ -1,7 +1,6 @@
 import { EQUIPMENT } from '../lib/catalog.js';
 import { parseNum } from '../lib/calc.js';
-import { dayKey, addDays, mondayOf, planEnd } from '../lib/plan.js';
-import { noPlan } from '../lib/store.js';
+import { dayKey, addDays, mondayOf, planEnd, expirePlan, ownPlan } from '../lib/plan.js';
 import { readFile, exportBackup, exportWorkouts, importWorkouts, importProgram, shareOrDownload } from '../lib/files.js';
 import { h, button, field, text, number, select, seg, nav, back, icon, ask, toast } from '../ui.js';
 import * as show from '../format.js';
@@ -32,7 +31,7 @@ export function render(ctx) {
         const file = readFile(content, ctx.catalog.ids);
         if (file.type !== 'backup') throw new Error('This is a workout file, not a backup. Use Import a file instead.');
         if (!(await ask(`Replace everything on this phone with this backup? It has ${show.plural(file.state.sessions.length, 'logged workout')} and ${show.plural(file.state.workouts.length, 'saved workout')}.`, 'Restore'))) return;
-        if (ctx.save(d => { Object.assign(d, file.state); d.profile.done = true; })) { ctx.go('home'); toast('Backup restored.'); }
+        if (ctx.save(d => { Object.assign(d, file.state); d.profile.done = true; expirePlan(d, Date.now()); })) { ctx.go('home'); toast('Backup restored.'); }
       })),
     h('p', { class: 'm gap' }, 'Everything is stored only on this phone. Make a backup about once a month.'),
     h('p', { class: 'm gap' }, 'Exercises and photos: free-exercise-db (public domain). Calories: Compendium of Physical Activities.'),
@@ -63,7 +62,7 @@ export function plan(ctx) {
   return [
     back('#/settings', 'Settings'), h('h1', null, 'My plan'),
     p.start && h('div', { class: 'card', style: 'margin-bottom:14px' }, h('p', { style: 'margin-bottom:12px' }, `You are using a program: starts ${niceDate(p.start)}${end ? `, last day ${niceDate(addDays(end, -1))}` : ''}.`),
-      button('Go back to my own plan', () => { ctx.save(d => { d.plan = d.previousPlan ?? noPlan(); d.previousPlan = null; }); ctx.refresh(); }, 'btn soft')),
+      button('Go back to my own plan', () => { ctx.save(ownPlan); ctx.refresh(); }, 'btn soft')),
     !p.start && seg('Plan', Object.entries(PLAN), p.kind, v => change(q => { q.kind = v; })),
     h('p', { class: 'm', style: 'margin:10px 2px 16px' }, { none: 'Pick any workout, any time.', day: 'Each day has a workout or rest.', order: 'Moves to the next workout only after you finish one, so a missed day never skips anything.' }[p.kind]),
     p.kind !== 'none' && !options.length && h('p', { class: 'card' }, 'Create a workout first: Home, Start workout, Create new workout.'),
@@ -91,6 +90,8 @@ export function share(ctx) {
 
 export function importFile(ctx) {
   const area = h('div');
+  // The full contents, so people can see what they are adding
+  const inside = (file, w) => h('details', null, h('summary', null, `See ${w.name}`), w.note && h('p', { style: 'white-space:pre-wrap;margin-bottom:8px' }, w.note), w.items.map(i => { const e = file.exercises.find(e => e.id === i.ex) ?? ctx.catalog.get(i.ex); return h('p', { style: 'margin-bottom:8px' }, e.name, h('span', { class: 'm', style: 'display:block' }, show.target(i, e.kind))); }));
   const done = message => { ctx.go('home'); toast(message); };
   function workouts(file) {
     const picked = new Set(file.workouts.keys()), add = button('', () => { if (!picked.size) return toast('Tick at least one workout.'); if (ctx.save(s => importWorkouts(s, file, [...picked].sort((a, b) => a - b)))) { ctx.go('choose'); toast('Added to your workouts.'); } });
@@ -98,6 +99,7 @@ export function importFile(ctx) {
     count();
     area.replaceChildren(h('h2', null, file.label ? 'Workouts from ' + file.label : 'In this file'),
       h('div', { class: 'list' }, file.workouts.map((w, i) => h('label', { class: 'row' }, h('span', { class: 'grow' }, w.name, h('span', { class: 'm', style: 'display:block' }, show.plural(w.items.length, 'exercise'))), h('input', { type: 'checkbox', checked: true, onchange: e => { e.target.checked ? picked.add(i) : picked.delete(i); count(); } })))),
+      h('div', { class: 'list gap' }, file.workouts.map(w => inside(file, w))),
       h('p', { class: 'm', style: 'margin:12px 2px' }, 'These are added to your workouts. Nothing is replaced.'), add);
   }
   function program(file) {
@@ -108,9 +110,10 @@ export function importFile(ctx) {
     area.replaceChildren(h('h2', { style: 'font-size:28px' }, file.name), h('p', { class: 'm', style: 'font-size:16px;margin-bottom:12px' }, `${file.weeks} week program${file.from ? ' from ' + file.from : ''}`),
       file.message ? h('p', { class: 'card', style: 'white-space:pre-wrap' }, file.message) : '',
       h('h2', null, 'Each week'), h('div', { class: 'list' }, file.days.map((d, i) => h('div', { class: 'row' }, DAYS[i], h('span', { class: d === null ? 'm' : 'right' }, d === null ? 'Rest' : file.workouts[d].name)))),
+      h('div', { class: 'list gap' }, file.workouts.map(w => inside(file, w))),
       h('h2', null, 'Start on'), seg('Start on', [['today', 'Today'], ['monday', 'Next Monday'], ['other', 'Other day']], 'monday', v => { other.hidden = v !== 'other'; start = v === 'today' ? today : v === 'monday' ? monday : other.value; }), other,
       button('Use as my plan', () => apply(true), 'btn', { style: 'margin-top:20px' }), button('Only save the workouts', () => apply(false), 'btn soft gap'),
-      h('p', { class: 'm gap' }, 'Your workouts and history stay as they are. Your current plan is paused, and you can switch back in Settings, My plan.'));
+      h('p', { class: 'm gap' }, 'Your workouts and history stay as they are. Your current plan runs until this one starts, and you can switch back in Settings, My plan.'));
   }
   return [
     back('#/settings', 'Settings'), h('h1', null, 'Import a file'),

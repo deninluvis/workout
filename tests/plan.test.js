@@ -30,12 +30,12 @@ test('a workout past midnight counts on its start day', () => {
 
 test('a six week program ends and the old plan returns', () => {
   const d = blank();
-  d.previousPlan = { ...d.plan, kind: 'day', days: Array(7).fill('old') };
+  d.earlierPlans = [{ ...d.plan, kind: 'day', days: Array(7).fill('old') }];
   d.plan = { ...d.plan, kind: 'day', days: Array(7).fill('new'), start: '2026-12-28', weeks: 6 };
   assert.equal(p.todaysWorkout(d, at('2026-12-24T09:00')), 'old', 'old plan runs until the start date');
   p.expirePlan(d, at('2027-02-07T23:00')); assert.equal(p.todaysWorkout(d, at('2027-02-07T23:00')), 'new');
   p.expirePlan(d, at('2027-02-08T00:10')); assert.equal(p.todaysWorkout(d, at('2027-02-08T00:10')), 'old');
-  assert.equal(d.previousPlan, null);
+  assert.deepEqual(d.earlierPlans, []);
 });
 
 test('last sets and bests', () => {
@@ -56,4 +56,19 @@ test('removing a workout clears it from the plans', () => {
   p.removeWorkout(d, 'a');
   assert.deepEqual(d.plan.order, ['b']); assert.equal(d.plan.next, 0); assert.equal(d.plan.days[0], null);
   assert.equal(d.workouts.length, 1);
+});
+
+test('a program keeps running until the next one starts', () => {
+  const d = blank(), day = x => ({ ...blank().plan, kind: 'day', days: Array(7).fill(x) });
+  d.earlierPlans = [day('own'), { ...day('A'), start: '2026-12-01', weeks: 6 }];
+  d.plan = { ...day('B'), start: '2026-12-28', weeks: 1 };
+  assert.equal(p.todaysWorkout(d, at('2026-12-24T09:00')), 'A');
+  assert.equal(p.todaysWorkout(d, at('2026-12-28T09:00')), 'B');
+  p.expirePlan(d, at('2027-01-04T09:00')); assert.equal(p.todaysWorkout(d, at('2027-01-04T09:00')), 'A');
+  p.expirePlan(d, at('2027-02-01T09:00')); assert.equal(p.todaysWorkout(d, at('2027-02-01T09:00')), 'own');
+});
+
+test('unknown calories stay unknown', () => {
+  const d = blank(); d.sessions = [{ ...session('s', '2026-12-22T10:00', [set(20, 5)]), kcal: null }];
+  assert.equal(p.weekSummary(d, at('2026-12-24T09:00')).kcal, null);
 });

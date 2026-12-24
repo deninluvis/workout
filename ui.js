@@ -46,6 +46,9 @@ export function photo(exercise, n = 0, alt = '') {
   return h('img', { class: 'photo', src: IMG_BASE + exercise.img[n], alt, loading: 'lazy', crossorigin: 'anonymous', width: 66, height: 50, onerror: e => e.target.replaceWith(h('div', { class: 'photo' })) });
 }
 
+// Back closes the top dialog, if there is one
+export function leaveDialog() { const top = [...document.querySelectorAll('dialog[open]')].at(-1); top?.leave(); return Boolean(top); }
+
 let toastTimer;
 export function toast(message) {
   const el = document.getElementById('toast');
@@ -57,11 +60,19 @@ export function toast(message) {
 }
 
 // Opens a dialog. build(close) returns its content; resolves with whatever close() was given.
-export function dialog(title, build, full = false) {
+// dirty() says whether leaving would lose something; then it asks first.
+export function dialog(title, build, { full = false, dirty = () => false } = {}) {
   return new Promise(resolve => {
     const box = h('dialog', { 'aria-label': title, class: full && 'full' });
-    let result = null;
-    box.append(...[build(value => { result = value ?? null; box.close(); })].flat().filter(Boolean));
+    let result = null, asking = false;
+    box.leave = async () => {
+      if (asking) return;
+      asking = true;
+      if (!dirty() || await ask('Discard your changes?', 'Discard changes', 'Keep editing')) box.close();
+      asking = false;
+    };
+    box.append(...[build(value => { result = value ?? null; box.close(); }, box.leave)].flat().filter(Boolean));
+    box.addEventListener('cancel', e => { if (e.target === box) { e.preventDefault(); box.leave(); } });
     box.addEventListener('close', () => {
       const t = document.getElementById('toast');
       if (box.contains(t)) document.body.append(t);

@@ -1,11 +1,11 @@
 import { createStore } from './lib/store.js';
 import { expirePlan } from './lib/plan.js';
-import { h, icon, toast } from './ui.js';
+import { h, icon, toast, leaveDialog } from './ui.js';
 import * as setup from './screens/setup.js';
 import * as home from './screens/home.js';
 import * as choose from './screens/choose.js';
 import * as log from './screens/log.js';
-import * as history from './screens/history.js';
+import * as past from './screens/history.js';
 import * as progress from './screens/progress.js';
 import * as settings from './screens/settings.js';
 import * as programs from './screens/programs.js';
@@ -13,7 +13,7 @@ import * as programs from './screens/programs.js';
 // route: [screen, highlighted tab]
 const ROUTES = {
   home: [home.render, 'home'], choose: [choose.render, 'home'], log: [log.render, null], finish: [log.finish, null],
-  history: [history.render, 'history'], session: [history.session, 'history'], progress: [progress.render, 'progress'], body: [progress.body, 'progress'],
+  history: [past.render, 'history'], session: [past.session, 'history'], progress: [progress.render, 'progress'], body: [progress.body, 'progress'],
   settings: [settings.render, 'settings'], profile: [settings.profile, 'settings'], plan: [settings.plan, 'settings'], equipment: [settings.equipment, 'settings'],
   rest: [settings.rest, 'settings'], share: [settings.share, 'settings'], import: [settings.importFile, 'settings'], programs: [programs.render, 'settings'],
 };
@@ -35,8 +35,8 @@ const ctx = {
     get: id => byId.get(id) ?? store.state.custom.find(e => e.id === id) ?? { id, name: 'Unknown exercise', kind: 'weight', equip: 'other', muscle: '', steps: [], img: [] },
   },
   kindOf: id => ctx.catalog.get(id).kind,
-  // Saves a change. Returns false when it was refused.
-  save(fn) { try { store.update(fn); return true; } catch (e) { toast(e.message); return false; } },
+  // Saves a change. Returns false when it was refused or could not be stored; the person has then been told.
+  save(fn) { try { return store.update(fn); } catch (e) { toast(e.message); return false; } },
   go(route) { if (location.hash === '#/' + route) draw(); else location.hash = '#/' + route; },
   // Redraws in place, keeping scroll and focus
   refresh() { const y = scrollY, id = document.activeElement?.id; draw(); scrollTo(0, y); if (id) document.getElementById(id)?.focus({ preventScroll: true }); },
@@ -52,14 +52,19 @@ function draw() {
   tabs.hidden = !ready || tab === null;
   tabs.replaceChildren(...TABS.map(([id, label]) => h('a', { href: '#/' + id, 'aria-current': id === tab && 'page' }, icon(id, 24), label)));
 }
-addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach(d => d.close()); draw(); scrollTo(0, 0); });
+let at = location.href;
+addEventListener('hashchange', () => {
+  if (leaveDialog()) return history.pushState(null, '', at); // stay on this page
+  at = location.href; draw(); scrollTo(0, 0);
+});
 addEventListener('storage', () => { store.reload(); if (!document.querySelector('dialog[open]')) ctx.refresh(); });
 
 const today = () => new Date().toDateString();
 let drawnOn = today();
 function checkDay() { if (expirePlan(structuredClone(store.state), Date.now())) ctx.save(s => { expirePlan(s, Date.now()); }); }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || drawnOn === today()) return;
+  if (document.hidden) return log.flush();
+  if (drawnOn === today()) return;
   drawnOn = today(); checkDay(); if (!document.querySelector('dialog[open]')) ctx.refresh();
 });
 checkDay();

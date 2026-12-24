@@ -101,3 +101,6 @@ dialog.full { height: 100dvh; max-height: 100dvh; border-radius: 0; padding-top:
 dialog h1 { font-size: 30px; }
 @media (min-width: 600px) { dialog:not(.full) { margin: auto; border-radius: 22px; } }
 @media (prefers-reduced-motion: no-preference) { dialog[open]:not(.full) { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: 0; } } }
+.sr:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sr button { color: var(--blue); min-height: 44px; padding: 0 12px; }
+details > summary { min-height: 44px; display: flex; align-items: center; color: var(--blue); font-weight: 600; cursor: pointer; }

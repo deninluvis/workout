@@ -59,6 +59,7 @@ test('heights in feet and cm', () => {
   assert.equal(c.parseHeight('5\'10"', 'lb'), 177.8);
   assert.equal(c.parseHeight('5 10', 'lb'), 177.8);
   assert.equal(c.parseHeight('70', 'lb'), 177.8);
+  assert.equal(c.parseHeight('5’10”', 'lb'), 177.8, 'curly quotes from the iPhone keyboard');
   assert.equal(c.parseHeight('tall', 'lb'), null);
   assert.equal(c.showHeight(177.8, 'lb'), '5\'10"');
   assert.equal(c.showHeight(178, 'kg'), '178 cm');

@@ -13,6 +13,11 @@ const unitOf = (key, kind, u) => ({ kg: kind === 'body' ? '+' + u : u, reps: 're
 const toShown = (key, v, u) => (v === null ? '' : key === 'kg' ? fromKg(v, u) : key === 'km' ? show.fromKm(v, u) : v);
 const toStored = (key, n, u) => (n === null ? null : key === 'kg' ? toKg(n, u) : key === 'km' ? show.toKm(n, u) : n);
 const metOf = ctx => id => (ctx.kindOf(id) === 'cardio' ? cardioMet(id) : null);
+// The box being typed in. Anything that redraws or moves on calls flush() first, because
+// tapping a button on a phone does not always end the typing.
+let typing = null;
+export function flush() { const save = typing; typing = null; return !save || save(); }
+
 export const burned = (ctx, session) => { const k = sessionKcal(session, bodyFacts(ctx.state, session.start), metOf(ctx)); return k === null ? null : Math.round(k); };
 
 // New sets start from last time's numbers, else from the workout's target
@@ -20,7 +25,7 @@ function newItem(ctx, ex, target) {
   const last = lastSets(ctx.state, ex), kind = ctx.kindOf(ex), reps = parseInt(target?.reps) || null;
   const fallback = { ...EMPTY, reps, secs: kind === 'time' ? target?.secs ?? null : null, mins: kind === 'cardio' && target?.secs ? Math.round(target.secs / 60) : null };
   const count = target?.sets ?? last?.length ?? 1;
-  return { ex, rest: target?.rest ?? null, sets: [...Array(count)].map((_, i) => ({ ...fallback, ...(last && { ...(last[i] ?? last.at(-1)) }), done: false })) };
+  return { ex, rest: target?.rest ?? null, target: target?.reps || target?.secs ? show.target(target, kind) : null, sets: [...Array(count)].map((_, i) => ({ ...fallback, ...(last && { ...(last[i] ?? last.at(-1)) }), done: false })) };
 }
 
 export async function startWorkout(ctx, workout) {
@@ -32,14 +37,15 @@ export async function startWorkout(ctx, workout) {
 }
 
 // One exercise with its sets. find(state) returns the session, in progress or past.
-export function exerciseCard(ctx, find, index, { live }) {
+export function exerciseCard(ctx, find, index, { live, onsaved = () => {} }) {
   const u = ctx.state.profile.units, session = find(ctx.state), item = session.items[index], e = ctx.catalog.get(item.ex), fields = FIELDS[e.kind];
   const change = fn => ctx.save(s => { const x = find(s); fn(x.items[index], x); if (!live) x.kcal = burned(ctx, x); });
+  const press = fn => () => { if (flush()) { fn(); ctx.refresh(); } };
   const last = live && lastSets(ctx.state, item.ex);
 
   const row = (set, i) => {
     const label = `${e.name} set ${i + 1}`;
-    const inputs = fields.map(key => number({ id: `set-${index}-${i}-${key}`, 'aria-label': `${label} ${key === 'kg' ? u : key === 'secs' ? 'seconds' : unitOf(key, e.kind, u)}`, value: toShown(key, set[key], u), onfocus: ev => ev.target.select(), onchange: () => { if (commit()) !live && ctx.refresh(); } }));
+    const inputs = fields.map(key => number({ id: `set-${index}-${i}-${key}`, 'aria-label': `${label} ${key === 'kg' ? u : key === 'secs' ? 'seconds' : unitOf(key, e.kind, u)}`, value: toShown(key, set[key], u), onfocus: ev => ev.target.select(), oninput: () => { typing = commit; }, onchange: () => { if (typing === commit) flush(); } }));
     // Reads every box, so a tick works even if the keyboard is still open
     function read() {
       const out = {};
@@ -52,12 +58,13 @@ export function exerciseCard(ctx, find, index, { live }) {
       }
       return out;
     }
-    const commit = extra => { const v = read(); return v && change(it => Object.assign(it.sets[i], v, extra)); };
+    const commit = extra => { const v = read(); if (!v) return false; change(it => Object.assign(it.sets[i], v, extra)); onsaved(); return true; };
     const tick = h('button', { type: 'button', class: 'tick', id: `tick-${index}-${i}`, 'aria-label': label + ' done', 'aria-pressed': String(set.done), onclick: () => {
+      if (!flush()) return;
       const done = tick.getAttribute('aria-pressed') !== 'true', v = read();
       if (!v) return;
       if (done && !v[NEEDED[e.kind]]) { inputs[fields.indexOf(NEEDED[e.kind])].focus(); return toast(`Enter the ${{ reps: 'reps', secs: 'seconds', mins: 'minutes' }[NEEDED[e.kind]]} first.`); }
-      if (!commit({ done })) return;
+      commit({ done });
       if (live) setRest(done ? item.rest ?? ctx.state.profile.rest : null);
       ctx.refresh();
     } }, icon('tick'));
@@ -67,17 +74,20 @@ export function exerciseCard(ctx, find, index, { live }) {
   return h('div', { class: 'card gap' },
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'grow', style: 'text-align:left;padding:0;font-weight:600;font-size:18px;min-height:44px', onclick: () => exerciseInfo(ctx, item.ex) }, e.name),
       h('button', { type: 'button', class: 'icon', 'aria-label': 'Remove ' + e.name, onclick: async () => {
+        if (!flush()) return;
         if (item.sets.some(s => s.done) && !(await ask(`Remove ${e.name} and its sets?`, 'Remove'))) return;
         change((_, x) => { x.items.splice(index, 1); }); ctx.refresh();
       } }, icon('close', 18))),
+    live && item.target && h('div', { class: 'm' }, 'Target: ' + item.target),
     last && h('div', { class: 'm' }, 'Last time: ' + show.sets(last, u)),
     item.sets.map(row),
     h('div', { class: 'row', style: 'margin-top:8px' },
-      button('Add set', () => { change(it => { it.sets.push({ ...(it.sets.at(-1) ?? EMPTY), done: false }); }); ctx.refresh(); }, 'link'),
-      item.sets.length > 1 && button('Remove last set', () => { change(it => { it.sets.pop(); }); ctx.refresh(); }, 'link', { style: 'color:var(--mut)' })));
+      button('Add set', press(() => change(it => { it.sets.push({ ...(it.sets.at(-1) ?? EMPTY), done: false }); })), 'link', { id: `add-${index}` }),
+      item.sets.length > 1 && button('Remove last set', press(() => change(it => { it.sets.pop(); })), 'link', { id: `less-${index}`, style: 'color:var(--mut)' })));
 }
 
 export async function addExercise(ctx, find) {
+  if (!flush()) return;
   const id = await pickExercise(ctx);
   if (id && ctx.save(s => { find(s).items.push(newItem(ctx, id)); })) ctx.refresh();
 }
@@ -106,10 +116,10 @@ export function render(ctx) {
   }
   tick();
   const every = setInterval(tick, 500);
-  ctx.onleave(() => clearInterval(every));
+  ctx.onleave(() => { clearInterval(every); flush(); });
   return [
     h('div', { class: 'row' }, h('a', { class: 'link', href: '#/home' }, 'Home'), button('Finish', () => {
-      document.activeElement?.blur(); // saves a box still being typed in
+      if (!flush()) return;
       if (!ctx.state.active.items.some(i => i.sets.some(s => s.done))) return toast('Tick at least one set first.');
       ctx.go('finish');
     }, 'btn soft small')),

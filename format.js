@@ -31,6 +31,12 @@ export function set(s, u) {
   if (s.km) parts.push(`${fromKm(s.km, u)} ${distUnit(u)}`);
   return parts.join(', ');
 }
+// What a workout asks for, such as "3 sets of 8 to 10 reps"
+export function target(item, kind) {
+  const count = plural(item.sets, 'set');
+  if (item.secs) return `${count} of ${kind === 'cardio' ? mins(item.secs / 60) : item.secs + ' s'}`;
+  return item.reps ? `${count} of ${item.reps.replace('-', ' to ')} reps` : count;
+}
 export const sets = (list, u) => list.map(s => set(s, u)).join(list.some(s => s.mins) ? '; ' : ', ');
 
 const BEST = { kg: kg, max: (v, u) => kg(v, u) + ' one-rep max', reps: v => plural(v, 'rep'), secs: v => `${v} s`, mins: v => `${v} min`, km: (v, u) => `${fromKm(v, u)} ${distUnit(u)}` };

@@ -38,12 +38,13 @@ export async function logBody(ctx, entry) {
       h('div', { class: 'row' }, h('h1', { style: 'margin:0' }, entry ? 'Change entry' : 'Log your body'), button('Cancel', () => close(), 'link')),
       h('p', { class: 'm', style: 'margin:6px 0 16px' }, "Type the new numbers. Leave a box empty if it hasn't changed."),
       field('Date', date), h('div', { class: 'row gap', style: 'margin-bottom:20px' }, field(`New weight, ${u}`, kg), field('New height' + (u === 'kg' ? ', cm' : ''), cm)),
-      button('Save entry', () => {
+      button('Save entry', async () => {
         const typed = parseNum(kg.value), w = kg.value.trim() ? (typed === null ? NaN : toKg(typed, u)) : null, t = cm.value.trim() ? parseHeight(cm.value, u) ?? NaN : null;
         if (!date.value || date.value > today) return toast('Choose today or an earlier date.');
         if (w === null && t === null) return toast('Enter a weight or a height.');
         if (w !== null && !(w >= 20 && w <= 500)) return toast('Check the weight.');
         if (t !== null && !(t >= 50 && t <= 280)) return toast('Check the height.');
+        if (entry && date.value !== entry.date && ctx.state.body.some(b => b.date === date.value) && !(await ask('There is already an entry for that day. Replace it?', 'Replace'))) return;
         const ok = ctx.save(s => {
           // One entry a day. A box left empty keeps what was already logged that day.
           const was = s.body.find(b => b.date === date.value), keep = !entry && was;

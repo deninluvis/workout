@@ -1,22 +1,17 @@
 import { todaysWorkout, removeWorkout } from '../lib/plan.js';
-import { copyWorkout } from '../lib/files.js';
+import { copyWorkout, exportWorkouts, shareOrDownload } from '../lib/files.js';
 import { h, button, back, dialog, ask, toast } from '../ui.js';
 import * as show from '../format.js';
 import { editWorkout, blankWorkout } from './editor.js';
 import { startWorkout } from './log.js';
 
-export function target(item, kind) {
-  const sets = show.plural(item.sets, 'set');
-  if (item.secs) return `${sets} of ${kind === 'cardio' ? show.mins(item.secs / 60) : item.secs + ' s'}`;
-  return item.reps ? `${sets} of ${item.reps.replace('-', ' to ')} reps` : sets;
-}
-
 const open = (ctx, w, own) => dialog(w.name, close => [
   h('h1', null, w.name), w.note && h('p', { style: 'margin-bottom:14px;white-space:pre-wrap' }, w.note),
-  h('div', { class: 'list' }, w.items.map(i => { const e = ctx.catalog.get(i.ex); return h('div', null, e.name, h('div', { class: 'm' }, target(i, e.kind))); })),
+  h('div', { class: 'list' }, w.items.map(i => { const e = ctx.catalog.get(i.ex); return h('div', null, e.name, h('div', { class: 'm' }, show.target(i, e.kind))); })),
   h('div', { class: 'gap' }, button('Start', () => { close(); startWorkout(ctx, w); })),
   own ? [
     button('Edit', () => { close(); edit(ctx, w); }, 'btn soft gap'),
+    button('Share', () => shareOrDownload('workout.json', exportWorkouts(ctx.state, [w.id], ctx.state.profile.name)), 'btn soft gap'),
     button('Delete', async () => { if (await ask(`Delete ${w.name}? Your history stays.`, 'Delete workout')) { close(); ctx.save(s => removeWorkout(s, w.id)); ctx.refresh(); } }, 'btn danger gap'),
   ] : button('Save a copy to change', () => { close(); edit(ctx, copyWorkout(w)); }, 'btn soft gap'),
   button('Close', () => close(), 'btn soft gap'),
@@ -26,7 +21,8 @@ async function edit(ctx, w) {
   const saved = await editWorkout(ctx, w);
   if (!saved) return;
   const ok = ctx.save(s => { const at = s.workouts.findIndex(x => x.id === saved.id); at === -1 ? s.workouts.push(saved) : s.workouts.splice(at, 1, saved); });
-  if (ok) { ctx.refresh(); toast('Saved.'); }
+  ctx.refresh();
+  if (ok) toast('Saved.');
 }
 
 export function render(ctx) {

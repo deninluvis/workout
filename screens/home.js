@@ -1,4 +1,4 @@
-import { bmi, healthyRange, restingKcal } from '../lib/calc.js';
+import { bmi, healthyRange, restingKcal, fromKg } from '../lib/calc.js';
 import { todaysWorkout, weekSummary, latestBest, bodyFacts, dayKey, addDays } from '../lib/plan.js';
 import { h, svg, icon, button, line, best } from '../ui.js';
 import * as show from '../format.js';
@@ -37,14 +37,15 @@ function weekCard(s, now) {
     h('div', { class: 'card' },
       h('div', { class: 'week' }, w.days.map((d, i) => h('div', { class: i === today && 'now', role: 'img', 'aria-label': `${names[i]}: ${said[d]}` }, h('b', null, names[i][0]), h('div', { class: 'day ' + d }, d === 'done' ? icon('tick', 18) : d === 'plan' ? null : '–')))),
       h('div', { class: 'row split' }, h('div', null, h('div', { class: 'n' }, show.mins(w.mins)), h('div', { class: 'm' }, 'active time')),
-        h('div', { class: 'right' }, h('div', { class: 'n' }, show.kcal(w.kcal)), h('div', { class: 'm' }, 'estimated burn')))),
+        h('div', { class: 'right' }, h('div', { class: 'n' }, w.kcal === null ? 'Not set' : show.kcal(w.kcal)), h('div', { class: 'm' }, w.kcal === null ? 'log weight for calories' : 'estimated burn')))),
   ];
 }
 
 function bodyCard(ctx, now) {
   const s = ctx.state, u = s.profile.units, facts = bodyFacts(s, now), value = bmi(facts.kg, facts.cm), rest = restingKcal(facts), adult = facts.age === null || facts.age >= 20;
-  const weekAgo = s.body.findLast(b => b.kg && b.date <= addDays(dayKey(now), -7))?.kg, diff = weekAgo && facts.kg ? facts.kg - weekAgo : 0;
-  const change = Math.abs(diff) >= 0.05 ? `${show.kg(Math.round(Math.abs(diff) * 10) / 10, u)} ${diff < 0 ? 'less' : 'more'} than a week ago` : null;
+  const then = s.body.findLast(b => b.kg && b.date <= addDays(dayKey(now), -7)), diff = then && facts.kg ? Math.round((fromKg(facts.kg, u) - fromKg(then.kg, u)) * 10) / 10 : 0;
+  const since = then && (then.date >= addDays(dayKey(now), -10) ? 'a week ago' : 'on ' + show.day(new Date(then.date + 'T12:00').getTime()));
+  const change = diff ? `${Math.abs(diff)} ${u} ${diff < 0 ? 'less' : 'more'} than ${since}` : null;
   const range = facts.cm && healthyRange(facts.cm).map(k => (u === 'lb' ? Math.round(k * 2.2046226) : Math.round(k)));
   return [
     h('div', { class: 'row' }, h('h2', null, 'My body'), button('Log weight', () => logBody(ctx), 'link', { style: 'margin-top:14px' })),
