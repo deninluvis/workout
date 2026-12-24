@@ -1,6 +1,6 @@
 // Offline support: each version's files are cached together and swapped in as one set.
 // Phones only get an update when VERSION changes. Exercise photos are kept once seen.
-const VERSION = '1.8.0', APP = 'app-' + VERSION, PHOTOS = 'photos-1', KEEP = 200;
+const VERSION = '1.8.1', APP = 'app-' + VERSION, PHOTOS = 'photos-1', KEEP = 200;
 const FILES = ['./', 'app.js', 'ui.js', 'format.js', 'style.css', 'manifest.webmanifest', 'data/exercises.json', 'data/common-workouts.json',
   ...['calc', 'catalog', 'store', 'plan', 'files', 'changes'].map(f => `lib/${f}.js`),
   ...['setup', 'home', 'choose', 'editor', 'picker', 'log', 'history', 'progress', 'settings', 'programs'].map(f => `screens/${f}.js`),
@@ -14,8 +14,10 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 })()));
 
 async function appFile(e) {
-  const cache = await caches.open(APP), key = e.request.mode === 'navigate' ? './' : e.request;
-  return (await cache.match(key, { ignoreSearch: true })) ?? fetch(e.request);
+  const cache = await caches.open(APP), page = e.request.mode === 'navigate';
+  // about.html is a normal page for visitors, so it comes from the network. Without one, the app opens.
+  if (page && new URL(e.request.url).pathname.endsWith('/about.html')) return fetch(e.request).catch(() => cache.match('./'));
+  return (await cache.match(page ? './' : e.request, { ignoreSearch: true })) ?? fetch(e.request);
 }
 async function photo(request) {
   const cache = await caches.open(PHOTOS), hit = await cache.match(request);

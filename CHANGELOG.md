@@ -1,5 +1,9 @@
 # Change log
 
+## 1.8.1 (2026-12-24)
+
+- New page about the app, so people can find it in search and see a preview when you share the link.
+
 ## 1.8.0 (2026-12-24)
 
 - Trainer programs can change from a later week, for example heavier sets in weeks 3 and 4.

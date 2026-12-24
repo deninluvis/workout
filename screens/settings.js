@@ -70,6 +70,7 @@ export function render(ctx) {
     h('p', { class: 'm gap' }, 'Everything is stored only on this phone. Make a backup about once a month.'),
     h('p', { class: 'm gap' }, 'Exercises and photos: free-exercise-db (public domain). Calories: Compendium of Physical Activities.'),
     h('p', { style: 'margin-top:20px' }, `Version ${VERSION}`),
+    h('div', null, h('a', { class: 'link', href: 'about.html' }, 'About this app')),
     h('a', { class: 'link', href: CHANGELOG_URL, target: '_blank', rel: 'noopener' }, 'Change log on GitHub'),
   ];
 }

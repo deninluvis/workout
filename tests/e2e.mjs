@@ -188,9 +188,9 @@ const tests = {
   },
   async 'whats new after an update'() {
     const p = await person(), top = async l => (await l.boundingBox()).y; assert.ok(await top(p.b('lb, ft')) < await top(p.page.getByLabel('Weight')), 'units come first'); await setup(p, 'Alex'); await p.page.reload(); await has(p, 'This week'); assert.equal(await p.page.locator('dialog').count(), 0, 'not shown to new people');
-    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.8.0'); await p.shot('17-whats-new'); await p.b('Close').click();
+    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.8.1'); await p.shot('17-whats-new'); await p.b('Close').click();
     await p.page.reload(); await has(p, 'This week'); await p.page.waitForTimeout(200); assert.equal(await p.page.locator('dialog').count(), 0, 'shown once');
-    await p.tab('Settings'); await has(p, 'Version 1.8.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
+    await p.tab('Settings'); await has(p, 'Version 1.8.1'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
     await link.scrollIntoViewIfNeeded(); await p.shot('18-version');
   },
   async 'menu stays at the bottom'() {
@@ -301,6 +301,12 @@ const tests = {
     // a computer is only told in Settings, and the icon never is
     p = await person({ page: true }); await quiet(); await setup(p, 'Alex'); await p.tab('Settings'); await p.b(/^Add to Home Screen/).click(); await has(p, /on your phone/);
     p = await person(iphone); await quiet(); await setup(p, 'Alex'); await p.tab('Settings'); await has(p, 'My data'); assert.equal(await p.b(/^Add to Home Screen/).count(), 0);
+  },
+  async 'about page'() {
+    const p = await person(); await p.page.evaluate(() => navigator.serviceWorker.ready); await p.page.reload(); await p.page.getByRole('link', { name: 'About this app' }).click(); await has(p, 'A free workout log for gym and home', 'For personal trainers');
+    assert.equal(await p.page.locator('h1').count(), 1); assert.equal(await p.page.evaluate(() => [...document.images].every(i => i.naturalWidth === i.width || i.naturalWidth === 585)), true); await p.shot('53-about');
+    await p.page.locator('main').evaluate(m => { m.scrollTop = 1e6; }); await p.page.getByRole('link', { name: 'Open the app' }).last().click(); await has(p, "Let's set up your app");
+    await p.context.setOffline(true); await p.page.goto(url + 'about.html'); await has(p, "Let's set up your app");
   },
   async 'pinned order'() {
     const p = await person(); await setup(p, 'Alex'); await seed(p, s => { s.pinned = ['A', 'B', 'C']; s.workouts = s.pinned.map(id => ({ id, name: 'Day ' + id, note: '', items: [{ ex: 'Pushups', sets: 1, reps: '10', secs: null, rest: 0 }] })); });

@@ -50,5 +50,6 @@ export function render(ctx) {
     form.el,
     button('Get started', () => { const change = form.read(); if (change) finish(change); }, 'btn', { style: 'margin-top:26px' }),
     button('Skip for now', () => finish(s => { s.profile.done = true; }), 'btn soft gap'),
+    h('p', { style: 'text-align:center;margin-top:10px' }, h('a', { class: 'link', href: 'about.html' }, 'About this app')),
   ];
 }
