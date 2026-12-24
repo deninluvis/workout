@@ -11,6 +11,10 @@ and watch themselves improve.
 - Build and repeat custom workouts.
 - History, personal bests and an improvement chart per exercise.
 - Basic calorie estimate.
+- Feel personal: a one-time setup, then a greeting by name.
+- A home dashboard that sums up today, the week and the user's body.
+- Log weight and height over time.
+- Exchange workouts as files, so a trainer can send sets to people.
 
 ## Non-goals for now
 Accounts, syncing between devices, social features, food tracking, coaching
@@ -25,12 +29,34 @@ Losing logged data; slow entry between sets; calories presented as exact.
 2. Native iPhone app. Best Health sync; needs a Mac.
 3. React Native. iPhone and Android; more setup.
 
-## Screens (bottom tabs: Workout, History, Progress, Settings)
-**Workout**
-- Choose Gym, Home, or Home + equipment. The last choice is remembered.
-- Start an empty workout, or start one of "My workouts".
-- Create, edit and delete My workouts: a name plus an ordered exercise list,
-  each with a target number of sets.
+## Screens (bottom tabs: Home, History, Progress, Settings)
+**Setup, shown once**: name, weight, height, age, sex (optional), units and
+workouts per week. Can be skipped; everything is editable later. Skipping leaves
+a greeting without a name and hides figures that lack their inputs.
+
+**Home**, top to bottom
+1. Date and greeting by name, matched to the time of day.
+2. Today's planned workout and Start workout, which opens Choose a workout.
+   An unfinished workout shows Resume instead.
+3. This week, Monday to Sunday: days done, progress to the weekly goal, active
+   time and estimated calories.
+4. My body: weight and change, BMI on a scale, healthy weight range for the
+   user's height, calories burned a day at rest. Log weight button.
+5. Latest personal best.
+
+**Choose a workout**
+- Create new workout button at the top. No Gym / Home / Home + equipment bar.
+- My workouts, with today's planned one first. Create, edit, delete, share: a
+  name plus an ordered exercise list, each with a target number of sets.
+- Common workouts underneath, each saying what it needs: full body without
+  equipment, dumbbell full body, gym push, gym pull, gym legs, core, stretch.
+  Start one directly, or save a copy to My workouts to change it.
+- Start an empty workout.
+
+**Add exercise**: search, plus filters for Gym, Home and My equipment.
+The last choice is remembered.
+
+**Logging**
 - While logging:
 
       Bench Press                 Last: 60 kg x 8, 60 kg x 7
@@ -46,16 +72,44 @@ Losing logged data; slow entry between sets; calories presented as exact.
 **History**: newest first. Open to view, edit, delete (asks first) or repeat.
 Duration is editable, in case the user forgets to press Finish.
 
-**Progress**: choose an exercise; see personal best, a chart and every past set.
+**Progress**
+- Exercises: choose one; see personal best, a chart and every past set.
+- Body: log weight and height by date (one entry per day, editable and
+  deletable); charts for weight, height and BMI.
 
-**Settings**: kg or lb, body weight, owned equipment, rest time, backup, restore.
+**Settings**: profile, units, My plan, owned equipment, rest time, import and
+share workouts, backup, restore.
+
+**My plan**: none, by day (each weekday has a workout or rest), or in order
+(the next workout waits until the current one is finished). Deleting a workout
+removes it from the plan.
+
+## Workout files
+- A trainer builds workouts in the same app, then uses Share my workouts to
+  choose which to put in one file. It uses the phone's share sheet where
+  available, otherwise a download.
+- The file holds the sender's chosen label, workout names, exercises, target
+  sets, and any custom exercises used. No history or body data.
+- Import checks the file, shows its contents and lets the user pick. It only
+  adds: nothing is replaced, and a repeated name gets a number.
+- A bad file changes nothing and says why. A workout file and a backup are told
+  apart, so neither can be opened as the other.
+
+## Body figures
+- BMI: kg / height in m squared. Scale marks 18.5, 25 and 30, the standard adult
+  bands. Healthy range is those limits applied to the user's height.
+- Under 20, BMI is shown without adult bands or range, as they do not apply.
+- A short note says BMI does not separate muscle from fat.
+- Calories at rest: Mifflin-St Jeor. Needs weight, height, age and sex; hidden
+  if any is missing.
+- These are general estimates, not medical advice.
 
 ## Exercises
 - A copy of free-exercise-db (897 exercises, public domain) ships with the app,
   so search and filtering work offline.
 - Pictures load from the internet when viewed and are kept once seen. 24
   exercises have none; the app shows their text only.
-- Place filter: Gym shows everything. Home shows `body only`. Home + equipment
+- Exercise filter: Gym shows everything. Home shows `body only`. My equipment
   adds the types ticked in Settings.
 - The data labels some exercises that need a bar, bench or similar as
   `body only`, and lumps 137 under `other`. A short correction list in the
@@ -83,6 +137,8 @@ Compendium of Physical Activities.
 - The rest of the workout's duration uses one MET chosen by the user at finish:
   light, moderate or hard. Default moderate.
 - Cardio time is subtracted first, so nothing is counted twice.
+- With weight, height, age and sex all set, MET is multiplied by the user's own
+  resting burn per hour instead of body weight.
 - Shown as "about 240 kcal". With no body weight set, the app asks for it
   rather than guessing. The figure is saved with the workout, so a later change
   in body weight does not rewrite history.
@@ -102,7 +158,7 @@ Compendium of Physical Activities.
 - A service worker and manifest provide offline use and home screen install.
 - Phone first; light and dark follow the phone; labelled controls and large
   tap targets.
-- Tests: Node's built-in runner for calculations, filtering and restore checks;
+- Tests: Node's built-in runner for calculations, filtering and file checks;
   a browser run-through of the main flow, including offline.
 - Hosting: any static HTTPS host. GitHub Pages is the suggestion.
 
