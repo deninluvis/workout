@@ -188,9 +188,9 @@ const tests = {
   },
   async 'whats new after an update'() {
     const p = await person(), top = async l => (await l.boundingBox()).y; assert.ok(await top(p.b('lb, ft')) < await top(p.page.getByLabel('Weight')), 'units come first'); await setup(p, 'Alex'); await p.page.reload(); await has(p, 'This week'); assert.equal(await p.page.locator('dialog').count(), 0, 'not shown to new people');
-    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.6.0'); await p.shot('17-whats-new'); await p.b('Close').click();
+    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.7.0'); await p.shot('17-whats-new'); await p.b('Close').click();
     await p.page.reload(); await has(p, 'This week'); await p.page.waitForTimeout(200); assert.equal(await p.page.locator('dialog').count(), 0, 'shown once');
-    await p.tab('Settings'); await has(p, 'Version 1.6.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
+    await p.tab('Settings'); await has(p, 'Version 1.7.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
     await link.scrollIntoViewIfNeeded(); await p.shot('18-version');
   },
   async 'menu stays at the bottom'() {
@@ -255,8 +255,11 @@ const tests = {
     await open(make('a', 'Sam', 'Beginner strength', 6)); assert.equal(await c.page.getByText(/^This pauses/).count(), 0); await c.b('Use as my plan').click(); await has(c, "Today's plan");
     await open(make('b', 'Priya', 'Mobility', 2)); await has(c, /^This pauses Beginner strength from Sam until /); await c.page.getByText(/^This pauses/).scrollIntoViewIfNeeded(); await c.shot('36-pause-warning');
     await c.b('Only save the workouts').click(); await has(c, 'From your trainer Sam', 'From your trainer Priya'); await c.shot('37-two-trainers');
+    await c.b('Remove Mobility from Priya').click(); await c.b('Cancel').click(); assert.equal((await state(c)).workouts.length, 2);
     await c.page.getByRole('link', { name: /My plan/ }).click(); await has(c, /^You are using Beginner strength from Sam/); await c.page.getByLabel('Tuesday').selectOption({ label: 'Full body A, Priya' }); await c.shot('38-two-plan');
     assert.equal((await state(c)).workouts.find(w => w.from.coach === 'Priya').id, (await state(c)).plan.days[1]);
+    for (const n of ['Mobility from Priya', 'Beginner strength from Sam']) { await c.tab('Workouts'); await c.b('Remove ' + n).click(); await has(c, /Your history stays/); await c.b('Remove program').click(); await c.b('Remove ' + n).waitFor({ state: 'detached' }); }
+    const s = await state(c); assert.deepEqual([s.workouts, s.plan.start, s.plan.kind], [[], null, 'none']);
   },
   async 'countdown for timed sets'() {
     const p = await person(); await setup(p, 'Alex');
@@ -298,6 +301,21 @@ const tests = {
     // a computer is only told in Settings, and the icon never is
     p = await person({ page: true }); await quiet(); await setup(p, 'Alex'); await p.tab('Settings'); await p.b(/^Add to Home Screen/).click(); await has(p, /on your phone/);
     p = await person(iphone); await quiet(); await setup(p, 'Alex'); await p.tab('Settings'); await has(p, 'My data'); assert.equal(await p.b(/^Add to Home Screen/).count(), 0);
+  },
+  async 'pin and repeat'() {
+    const p = await person(); await setup(p, 'Alex'); await p.tab('Workouts');
+    const names = () => p.page.locator('main .list a .grow').evaluateAll(x => x.map(e => e.firstChild.textContent)), first = await names();
+    await p.row('Core').click(); await p.b('Pin to top').click(); await has(p, 'Unpin'); await p.shot('46-pin'); await p.page.getByRole('link', { name: 'Workouts', exact: true }).click(); await has(p, 'Pinned');
+    assert.equal((await names())[1], 'Core'); assert.equal((await names()).filter(n => n === 'Core').length, 1, 'listed once'); await p.page.reload(); await has(p, 'Pinned'); await p.shot('47-pinned');
+    // Home offers the last one again
+    await p.start('Core'); await p.b('Set done').click(); await p.b('Cancel workout').click(); await p.b('Save what I did').click(); await p.b('Save workout').click(); await has(p, 'Repeat last workout'); await p.shot('48-repeat'); await p.b('Repeat last workout').click(); await has(p, 'Unpin');
+    await p.b('Unpin').click(); await has(p, 'Pin to top'); await p.page.getByRole('link', { name: 'Workouts', exact: true }).click(); await has(p, 'Common workouts'); assert.deepEqual(await names(), first);
+  },
+  async 'restore on the first screen'() {
+    const a = await person(); await setup(a, 'Robin'); await a.tab('Settings'); const file = await download(a, () => a.b(/^Back up everything/).click());
+    const b = await person(); await has(b, 'Restore a backup'); await b.shot('49-first-screen');
+    const bad = path.join(tmp, 'bad.json'); writeFileSync(bad, '{}'); await b.page.getByLabel('Restore a backup').setInputFiles(bad); await has(b, /not a workout file/); await b.page.getByLabel('Your name').waitFor();
+    await b.page.getByLabel('Restore a backup').setInputFiles(file); await has(b, /, Robin/, 'Backup restored.');
   },
   async 'design rules'() {
     const p = await person(); await setup(p, 'Alex', '75', ''); await has(p, 'Add your height to see your BMI.'); await p.b('Choose a workout').click(); await has(p, 'Common workouts');

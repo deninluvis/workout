@@ -1,3 +1,4 @@
+import { restorePicker } from './settings.js';
 import { parseNum, toKg, parseHeight } from '../lib/calc.js';
 import { VERSION } from '../lib/changes.js';
 import { dayKey } from '../lib/plan.js';
@@ -45,6 +46,7 @@ export function render(ctx) {
   return [
     h('h1', null, "Let's set up your app"),
     h('p', { class: 'm', style: 'font-size:calc(16 * var(--px));margin-bottom:20px' }, 'This stays on your phone. You can change it later in Settings.'),
+    h('div', { class: 'card', style: 'margin-bottom:20px' }, h('p', { style: 'margin-bottom:12px' }, 'Used this app before? Bring your workouts and history back.'), restorePicker(ctx, ['btn soft', 'Restore a backup'])),
     form.el,
     button('Get started', () => { const change = form.read(); if (change) finish(change); }, 'btn', { style: 'margin-top:26px' }),
     button('Skip for now', () => finish(s => { s.profile.done = true; }), 'btn soft gap'),

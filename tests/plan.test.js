@@ -133,3 +133,23 @@ test('a new program says which running one it pauses', () => {
   assert.equal(p.pausedBy(d, 'b', '2026-12-14', 2), null, 'ends before it starts');
   assert.equal(p.pausedBy(d, 'a', '2027-01-04', 2), null, 'a newer version of the same program');
 });
+
+test('removing a trainer program takes its workouts, pins and plan along', () => {
+  const d = blank(), from = id => ({ id, program: id, coach: 'Sam', workout: 'x' }), wk = (id, f) => ({ id, name: id, note: '', items: [], ...(f && { from: from(f) }) });
+  d.workouts = [wk('mine'), wk('a1', 'a'), wk('a2', 'a'), wk('b1', 'b')]; d.pinned = ['a1', 'mine'];
+  const own = { ...d.plan, kind: 'day', days: ['mine', 'a1', null, null, null, null, null] }, run = days => ({ ...d.plan, kind: 'day', start: '2026-12-21', weeks: 4, from: from('a'), days });
+  d.earlierPlans = [own]; d.plan = run(['a1', 'a2', null, null, null, null, null]);
+  p.removeProgram(d, 'a');
+  assert.deepEqual(d.workouts.map(w => w.id), ['mine', 'b1']); assert.deepEqual(d.pinned, ['mine']);
+  assert.equal(d.plan.start, null); assert.deepEqual(d.plan.days.slice(0, 2), ['mine', null]); assert.equal(d.earlierPlans.length, 0);
+  // a running plan that also holds other workouts stays, but no longer carries the program's name
+  d.workouts.push(wk('a1', 'a')); d.earlierPlans = [own]; d.plan = run(['a1', 'b1', null, null, null, null, null]);
+  p.removeProgram(d, 'a'); assert.deepEqual(d.plan.days.slice(0, 2), [null, 'b1']); assert.equal(d.plan.from, undefined); assert.equal(d.earlierPlans.length, 1);
+});
+
+test('the last workout that still exists can be repeated', () => {
+  const d = blank(), common = [{ id: 'c-core', name: 'Core', items: [] }]; d.workouts = [{ id: 'w', name: 'Push', note: '', items: [] }];
+  assert.equal(p.lastWorkout(d, common), null);
+  d.sessions = [session('a', '2026-12-01T10:00', [], 'w'), session('b', '2026-12-03T10:00', [], 'gone')]; assert.equal(p.lastWorkout(d, common).id, 'w');
+  d.sessions.unshift({ ...session('c', '2026-12-02T10:00', [], null), name: 'Core' }); assert.equal(p.lastWorkout(d, common).id, 'c-core');
+});

@@ -22,6 +22,13 @@ export async function backUp(ctx) {
   if (await shareOrDownload(`workout-backup-${dayKey(Date.now())}.json`, exportBackup(ctx.state))) { ctx.save(d => { d.lastBackup = Date.now(); }); ctx.refresh(); }
 }
 
+export const restorePicker = (ctx, look) => filePicker('Restore a backup', look, async content => {
+  const file = readFile(content, ctx.catalog.ids);
+  if (file.type !== 'backup') throw new Error('This is a workout file, not a backup. Use Import a file instead.');
+  if (ctx.state.profile.done && !(await ask(`Replace everything on this phone with this backup? It has ${show.plural(file.state.sessions.length, 'logged workout')} and ${show.plural(file.state.workouts.length, 'saved workout')}.`, 'Restore'))) return;
+  if (ctx.save(d => { Object.assign(d, file.state); d.profile.done = true; d.seenVersion = VERSION; expirePlan(d, Date.now()); })) { ctx.go('home'); toast('Backup restored.'); }
+});
+
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const phone = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'apple' : /Android/.test(navigator.userAgent) ? 'android' : null;
 export const installDue = s => !installed && phone !== null && !s.active && Date.now() >= s.installAsk;
@@ -36,7 +43,7 @@ export async function showInstall(ctx, remind) {
   const never = await dialog('Add to Home Screen', close => [
     h('h1', null, 'Add this app to your Home Screen'),
     h('p', { style: 'margin-bottom:14px' }, steps ? 'It opens like a normal app, with more room on the screen.' : 'Open this page on your phone, then come back to Settings there to see the steps.'),
-    move && h('div', { class: 'card', style: 'margin-bottom:14px' }, h('p', { style: 'margin-bottom:12px' }, 'Do this first: your workouts do not move to the icon by themselves. Save a backup to Files, then in the new app tap Skip for now, Settings, Restore a backup.'), button('Back up everything', () => backUp(ctx), 'btn soft')),
+    move && h('div', { class: 'card', style: 'margin-bottom:14px' }, h('p', { style: 'margin-bottom:12px' }, 'Do this first: your workouts do not move to the icon by themselves. Save a backup to Files, then choose Restore a backup when the new app opens.'), button('Back up everything', () => backUp(ctx), 'btn soft')),
     steps && h('ol', { class: 'steps' }, steps.map(s => h('li', null, s))),
     phone === 'apple' && !move && h('p', { class: 'm', style: 'margin-bottom:14px' }, 'Do this before you start. The icon and this page keep separate data.'),
     remind ? [button('Remind me later', () => close(), 'btn'), button("Don't show again", () => close(true), 'btn soft gap')] : button('Close', () => close(), 'btn'),
@@ -59,12 +66,7 @@ export function render(ctx) {
     h('h2', null, 'My data'),
     h('div', { class: 'list' },
       h('button', { type: 'button', onclick: () => backUp(ctx) }, h('div', { class: 'grow' }, 'Back up everything', h('div', { class: 'm' }, s.lastBackup ? 'Last backup: ' + show.day(s.lastBackup) : 'No backup yet')), icon('next', 18)),
-      filePicker('Restore a backup', ['', h('div', { class: 'grow' }, 'Restore a backup', h('div', { class: 'm' }, 'Replaces what is on this phone'))], async content => {
-        const file = readFile(content, ctx.catalog.ids);
-        if (file.type !== 'backup') throw new Error('This is a workout file, not a backup. Use Import a file instead.');
-        if (!(await ask(`Replace everything on this phone with this backup? It has ${show.plural(file.state.sessions.length, 'logged workout')} and ${show.plural(file.state.workouts.length, 'saved workout')}.`, 'Restore'))) return;
-        if (ctx.save(d => { Object.assign(d, file.state); d.profile.done = true; d.seenVersion = VERSION; expirePlan(d, Date.now()); })) { ctx.go('home'); toast('Backup restored.'); }
-      })),
+      restorePicker(ctx, ['', h('div', { class: 'grow' }, 'Restore a backup', h('div', { class: 'm' }, 'Replaces what is on this phone'))])),
     h('p', { class: 'm gap' }, 'Everything is stored only on this phone. Make a backup about once a month.'),
     h('p', { class: 'm gap' }, 'Exercises and photos: free-exercise-db (public domain). Calories: Compendium of Physical Activities.'),
     h('p', { style: 'margin-top:20px' }, `Version ${VERSION}`),

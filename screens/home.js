@@ -1,5 +1,5 @@
 import { bmi, healthyRange, restingKcal, fromKg } from '../lib/calc.js';
-import { todaysWorkout, weekSummary, weekStreak, backupDue, latestBest, bodyFacts, dayKey, addDays } from '../lib/plan.js';
+import { lastWorkout, todaysWorkout, weekSummary, weekStreak, backupDue, latestBest, bodyFacts, dayKey, addDays } from '../lib/plan.js';
 import { h, svg, icon, button, line, best } from '../ui.js';
 import * as show from '../format.js';
 import { logBody } from './progress.js';
@@ -21,12 +21,13 @@ function todayCard(ctx, now) {
   const s = ctx.state;
   if (s.active) return h('div', { class: 'card' }, h('div', { class: 'm' }, 'Workout in progress'), h('div', { class: 'n big' }, s.active.name), h('div', { class: 'gap' }, button('Resume workout', () => ctx.go('log'))));
   const w = s.workouts.find(w => w.id === todaysWorkout(s, now));
+  const again = !w && s.plan.kind !== 'day' ? lastWorkout(s, ctx.common) : null, shown = w ?? again, open = () => ctx.go('preview/' + encodeURIComponent(shown.id));
   const doneToday = s.sessions.some(x => dayKey(x.start) === dayKey(now) && (!w || x.workoutId === w.id));
   return h('div', { class: 'card' },
     h('div', { class: 'm' }, doneToday && s.plan.kind !== 'order' ? 'Done today' : w || s.plan.kind === 'day' ? "Today's plan" : 'Ready to train?'),
-    h('div', { class: 'n big' }, w ? w.name : s.plan.kind === 'day' ? 'Rest day' : 'Pick any workout'),
-    w && h('div', { class: 'm' }, `${show.plural(w.items.length, 'exercise')}, ${show.time(s, w)}`),
-    h('div', { class: 'gap' }, w ? [button('Start workout', () => ctx.go('preview/' + encodeURIComponent(w.id))), button('Choose another', () => ctx.go('workouts'), 'btn soft gap')] : button('Choose a workout', () => ctx.go('workouts'))));
+    h('div', { class: 'n big' }, shown ? shown.name : s.plan.kind === 'day' ? 'Rest day' : 'Pick any workout'),
+    shown && h('div', { class: 'm' }, `${again ? 'Your last workout, ' : ''}${show.plural(shown.items.length, 'exercise')}, ${show.time(s, shown)}`),
+    h('div', { class: 'gap' }, shown ? [button(w ? 'Start workout' : 'Repeat last workout', open), button('Choose another', () => ctx.go('workouts'), 'btn soft gap')] : button('Choose a workout', () => ctx.go('workouts'))));
 }
 
 function weekCard(s, now) {

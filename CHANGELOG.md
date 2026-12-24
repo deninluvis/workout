@@ -1,5 +1,12 @@
 # Change log
 
+## 1.7.0 (2026-12-24)
+
+- Pin your favourite workouts to the top of the Workouts tab.
+- Home offers your last workout again when you have no plan.
+- Restore a backup on the first screen, so moving to the Home Screen icon takes fewer steps.
+- Remove everything from a trainer program in one tap. Your history stays.
+
 ## 1.6.0 (2026-12-24)
 
 - A reminder to add the app to your Home Screen, with the steps. You can put it off, and it is in Settings too.
