@@ -53,3 +53,13 @@ test('bests by kind ignore sets not done', () => {
   assert.deepEqual(c.bests('cardio', [{ mins: 31, km: 5.2, done: true }]), { mins: 31, km: 5.2 });
   assert.equal(c.bests('weight', []), null);
 });
+
+test('heights in feet and cm', () => {
+  assert.equal(c.parseHeight('178', 'kg'), 178);
+  assert.equal(c.parseHeight('5\'10"', 'lb'), 177.8);
+  assert.equal(c.parseHeight('5 10', 'lb'), 177.8);
+  assert.equal(c.parseHeight('70', 'lb'), 177.8);
+  assert.equal(c.parseHeight('tall', 'lb'), null);
+  assert.equal(c.showHeight(177.8, 'lb'), '5\'10"');
+  assert.equal(c.showHeight(178, 'kg'), '178 cm');
+});

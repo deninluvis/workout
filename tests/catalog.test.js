@@ -40,3 +40,13 @@ test('search needs every word and puts name starts first', () => {
 test('every cardio exercise has an effort value', () => {
   for (const e of all.filter(e => e.kind === 'cardio')) assert.ok(cardioMet(e.id) > 0, e.id);
 });
+
+test('common workouts only use exercises that suit them', () => {
+  const common = JSON.parse(readFileSync(new URL('../data/common-workouts.json', import.meta.url)));
+  assert.equal(common.length, 7);
+  for (const w of common) for (const [id, , target] of w.items) {
+    const e = all.find(e => e.id === id) ?? assert.fail(id);
+    if (w.equip) assert.ok(matches(e, 'mine', w.equip), `${w.name}: ${id} needs ${e.equip}`);
+    assert.equal(typeof target === 'number', e.kind === 'time', id);
+  }
+});
