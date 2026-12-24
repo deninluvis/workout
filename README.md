@@ -29,6 +29,8 @@ No build step and no dependencies.
     npm run e2e    # browser run-through (needs Playwright)
 
 - `lib/` is logic without a page, `screens/` has one file per area, `ui.js` has shared page pieces.
+- **To release:** add an entry at the top of `lib/changes.js`, copy it to `CHANGELOG.md`, and set the same `VERSION` in `sw.js`. Phones only update when that version changes. `npm test` checks that all three agree.
+- While developing, turn on "Bypass for network" for service workers in the browser's tools, or you will see the cached version.
 - A new file must also be added to the list in `sw.js`, or it will not work offline.
 - `node scripts/import-exercises.mjs <exercises.json>` rebuilds the exercise list from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain).
 - Design and plan: `docs/superpowers/`.

@@ -177,6 +177,13 @@ const tests = {
     await has(p, /^1 lb less than on /); await p.tab('Progress'); await p.page.locator('main').getByRole('link', { name: 'Body' }).click();
     await p.page.getByRole('button', { name: /^Edit/ }).last().click(); await p.page.getByLabel('Date').fill(new Date().toLocaleDateString('sv')); await p.b('Save entry').click(); await has(p, /already an entry/); await p.b('Cancel').last().click(); assert.equal((await state(p)).body.length, 2);
   },
+  async 'whats new after an update'() {
+    const p = await person(); await setup(p, 'Alex'); await p.page.reload(); await has(p, 'This week'); assert.equal(await p.page.locator('dialog').count(), 0, 'not shown to new people');
+    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.1.0'); await p.shot('17-whats-new'); await p.b('Close').click();
+    await p.page.reload(); await has(p, 'This week'); await p.page.waitForTimeout(200); assert.equal(await p.page.locator('dialog').count(), 0, 'shown once');
+    await p.tab('Settings'); await has(p, 'Version 1.1.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
+    await link.scrollIntoViewIfNeeded(); await p.shot('18-version');
+  },
   async 'works offline'() {
     const p = await person(); await setup(p, 'Alex'); await p.page.evaluate(() => navigator.serviceWorker.ready); await p.page.reload(); await p.page.waitForTimeout(500);
     await p.b('Start workout').click(); await p.b('Open Full body, no equipment').click(); await p.b('Close').click();

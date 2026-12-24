@@ -1,3 +1,4 @@
+import { VERSION, CHANGELOG_URL } from '../lib/changes.js';
 import { EQUIPMENT } from '../lib/catalog.js';
 import { parseNum } from '../lib/calc.js';
 import { dayKey, addDays, mondayOf, planEnd, expirePlan, ownPlan } from '../lib/plan.js';
@@ -31,10 +32,12 @@ export function render(ctx) {
         const file = readFile(content, ctx.catalog.ids);
         if (file.type !== 'backup') throw new Error('This is a workout file, not a backup. Use Import a file instead.');
         if (!(await ask(`Replace everything on this phone with this backup? It has ${show.plural(file.state.sessions.length, 'logged workout')} and ${show.plural(file.state.workouts.length, 'saved workout')}.`, 'Restore'))) return;
-        if (ctx.save(d => { Object.assign(d, file.state); d.profile.done = true; expirePlan(d, Date.now()); })) { ctx.go('home'); toast('Backup restored.'); }
+        if (ctx.save(d => { Object.assign(d, file.state); d.profile.done = true; d.seenVersion = VERSION; expirePlan(d, Date.now()); })) { ctx.go('home'); toast('Backup restored.'); }
       })),
     h('p', { class: 'm gap' }, 'Everything is stored only on this phone. Make a backup about once a month.'),
     h('p', { class: 'm gap' }, 'Exercises and photos: free-exercise-db (public domain). Calories: Compendium of Physical Activities.'),
+    h('p', { style: 'margin-top:20px' }, `Version ${VERSION}`),
+    h('a', { class: 'link', href: CHANGELOG_URL, target: '_blank', rel: 'noopener' }, 'Change log on GitHub'),
   ];
 }
 

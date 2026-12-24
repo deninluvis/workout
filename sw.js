@@ -1,8 +1,8 @@
-// Offline support: app files come from the cache at once and refresh in the background;
-// exercise photos are kept once seen.
-const APP = 'app-1', PHOTOS = 'photos-1', KEEP = 200;
+// Offline support: each version's files are cached together and swapped in as one set.
+// Phones only get an update when VERSION changes. Exercise photos are kept once seen.
+const VERSION = '1.1.0', APP = 'app-' + VERSION, PHOTOS = 'photos-1', KEEP = 200;
 const FILES = ['./', 'app.js', 'ui.js', 'format.js', 'style.css', 'manifest.webmanifest', 'data/exercises.json', 'data/common-workouts.json',
-  ...['calc', 'catalog', 'store', 'plan', 'files'].map(f => `lib/${f}.js`),
+  ...['calc', 'catalog', 'store', 'plan', 'files', 'changes'].map(f => `lib/${f}.js`),
   ...['setup', 'home', 'choose', 'editor', 'picker', 'log', 'history', 'progress', 'settings', 'programs'].map(f => `screens/${f}.js`),
   ...['barlow-latin-400', 'barlow-latin-500', 'barlow-latin-600', 'barlow-condensed-latin-600', 'barlow-condensed-latin-700'].map(f => `fonts/${f}-normal.woff2`),
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
@@ -15,11 +15,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 
 async function appFile(e) {
   const cache = await caches.open(APP), key = e.request.mode === 'navigate' ? './' : e.request;
-  const hit = await cache.match(key, { ignoreSearch: true });
-  const fresh = fetch(e.request.url, { cache: 'no-cache' }).then(async r => { if (r.ok) await cache.put(key, r.clone()); return r; });
-  if (!hit) return fresh;
-  e.waitUntil(fresh.catch(() => {}));
-  return hit;
+  return (await cache.match(key, { ignoreSearch: true })) ?? fetch(e.request);
 }
 async function photo(request) {
   const cache = await caches.open(PHOTOS), hit = await cache.match(request);

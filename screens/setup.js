@@ -1,4 +1,5 @@
 import { parseNum, toKg, parseHeight } from '../lib/calc.js';
+import { VERSION } from '../lib/changes.js';
 import { dayKey } from '../lib/plan.js';
 import { h, button, field, text, number, select, seg, toast } from '../ui.js';
 
@@ -43,7 +44,7 @@ const onIphonePage = navigator.standalone === false && navigator.maxTouchPoints 
 
 export function render(ctx) {
   const form = profileForm(ctx.state, { body: true });
-  const finish = change => { if (ctx.save(change)) { navigator.storage?.persist?.(); ctx.go('home'); } };
+  const finish = change => { if (ctx.save(s => { change(s); s.seenVersion = VERSION; })) { navigator.storage?.persist?.(); ctx.go('home'); } };
   return [
     h('h1', null, "Let's set up your app"),
     h('p', { class: 'm', style: 'font-size:16px;margin-bottom:20px' }, 'This stays on your phone. You can change it later in Settings.'),
