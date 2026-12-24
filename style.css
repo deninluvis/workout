@@ -52,6 +52,9 @@ button { background: none; border: 0; cursor: pointer; touch-action: manipulatio
 .seg > [aria-pressed=true], .seg > [aria-current] { background: var(--card); font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
 .photo.none { display: grid; place-items: center; color: var(--mut); }
+.steps { padding-left: 22px; margin-bottom: 18px; }
+.steps li { margin-bottom: 10px; }
+.steps svg { vertical-align: -5px; }
 .btn.half { flex: 1 1 0; padding: 10px 8px; }
 .chip { min-width: 48px; border: 1px solid var(--line); background: var(--card); border-radius: 9px; padding: 8px 12px; min-height: 44px; font-size: calc(14 * var(--px)); }
 .chip[aria-pressed=true] { background: var(--blue); color: var(--on); border-color: var(--blue); }

@@ -85,13 +85,15 @@ document.addEventListener('visibilitychange', () => {
 checkDay();
 draw();
 
+navigator.serviceWorker?.register('sw.js').catch(() => {});
+
 // Once after an update, but not in the middle of a workout
 const news = changesSince(store.state.seenVersion);
 if (store.state.profile.done && !store.state.active && news.length) {
-  dialog("What's new", close => [
+  await dialog("What's new", close => [
     h('h1', null, "What's new"),
     news.map(c => [h('h2', null, `Version ${c.version}`), h('ul', { style: 'padding-left:20px' }, c.items.map(i => h('li', { style: 'margin-bottom:8px' }, i)))]),
     h('div', { class: 'gap' }, button('Close', () => close())),
   ].flat(3)).then(() => ctx.save(s => { s.seenVersion = VERSION; }));
 }
-navigator.serviceWorker?.register('sw.js').catch(() => {});
+if (settings.installDue(store.state)) settings.showInstall(ctx, true);

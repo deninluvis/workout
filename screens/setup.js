@@ -39,16 +39,12 @@ export function profileForm(state, { body }) {
   return { el, read };
 }
 
-// Safari on iPhone, not opened from the Home Screen icon
-const onIphonePage = navigator.standalone === false && navigator.maxTouchPoints > 1;
-
 export function render(ctx) {
   const form = profileForm(ctx.state, { body: true });
   const finish = change => { if (ctx.save(s => { change(s); s.seenVersion = VERSION; })) { navigator.storage?.persist?.(); ctx.go('home'); } };
   return [
     h('h1', null, "Let's set up your app"),
     h('p', { class: 'm', style: 'font-size:calc(16 * var(--px));margin-bottom:20px' }, 'This stays on your phone. You can change it later in Settings.'),
-    onIphonePage && h('p', { class: 'card', style: 'margin-bottom:20px' }, h('b', { style: 'font-weight:600' }, 'First, add this app to your Home Screen. '), 'Tap Share, then Add to Home Screen, and open it from the new icon. The icon and this page keep separate data, so what you log here would not appear there.'),
     form.el,
     button('Get started', () => { const change = form.read(); if (change) finish(change); }, 'btn', { style: 'margin-top:26px' }),
     button('Skip for now', () => finish(s => { s.profile.done = true; }), 'btn soft gap'),

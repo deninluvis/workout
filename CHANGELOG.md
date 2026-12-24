@@ -1,5 +1,9 @@
 # Change log
 
+## 1.6.0 (2026-12-24)
+
+- A reminder to add the app to your Home Screen, with the steps. You can put it off, and it is in Settings too.
+
 ## 1.5.0 (2026-12-24)
 
 - Countdown for timed exercises like Plank: 5 seconds to get ready, a beep at the start and end, and the set is saved for you.

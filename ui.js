@@ -30,7 +30,7 @@ export function steady(label, onclick, cls, props) {
   return b;
 }
 const PATHS = {
-  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', workouts: 'M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12', progress: 'M4 19V5M4 19h16M7 15l4-4 3 2 5-6',
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', workouts: 'M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12', share: 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2', progress: 'M4 19V5M4 19h16M7 15l4-4 3 2 5-6',
   settings: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4M4 12h16', tick: 'M5 12l5 5L19 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18', move: 'M5 9h14M5 15h14',
 };
 export const icon = (name, size = 22) => svg('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d: PATHS[name] }));

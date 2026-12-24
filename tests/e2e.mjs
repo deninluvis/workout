@@ -21,9 +21,11 @@ const browser = await chromium.launch();
 const problems = [];
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-async function person(opts = {}) {
+// Opened from the Home Screen icon, unless a page is asked for
+async function person({ page: inBrowser, ...opts } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true, deviceScaleFactor: shots ? 2 : 1, ...opts });
   if (!shots) await context.route('https://raw.githubusercontent.com/**', r => r.fulfill({ body: PIXEL, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }));
+  if (!inBrowser) await context.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
   context.setDefaultTimeout(4000);
   const page = await context.newPage();
   page.on('pageerror', e => problems.push(e.message));
@@ -186,9 +188,9 @@ const tests = {
   },
   async 'whats new after an update'() {
     const p = await person(), top = async l => (await l.boundingBox()).y; assert.ok(await top(p.b('lb, ft')) < await top(p.page.getByLabel('Weight')), 'units come first'); await setup(p, 'Alex'); await p.page.reload(); await has(p, 'This week'); assert.equal(await p.page.locator('dialog').count(), 0, 'not shown to new people');
-    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.5.0'); await p.shot('17-whats-new'); await p.b('Close').click();
+    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.6.0'); await p.shot('17-whats-new'); await p.b('Close').click();
     await p.page.reload(); await has(p, 'This week'); await p.page.waitForTimeout(200); assert.equal(await p.page.locator('dialog').count(), 0, 'shown once');
-    await p.tab('Settings'); await has(p, 'Version 1.5.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
+    await p.tab('Settings'); await has(p, 'Version 1.6.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
     await link.scrollIntoViewIfNeeded(); await p.shot('18-version');
   },
   async 'menu stays at the bottom'() {
@@ -277,6 +279,25 @@ const tests = {
     // after a set is done, that set stays and the rest are swapped
     await p.b('Set done').click(); await has(p, 'Set 2 of 3'); await p.b('Swap exercise').click(); await p.b('Add Pushups').click(); await has(p, 'Pushups', 'Set 1 of 2', 'Exercise 2 of 3');
     const s = await state(p); assert.deepEqual(s.active.items.map(i => [i.ex, i.sets.length]), [['Dumbbell_Bench_Press', 1], ['Pushups', 2], ['Plank', 1]]); assert.equal(s.workouts[0].items[0].ex, 'Machine_Bench_Press');
+  },
+  async 'home screen reminder'() {
+    const { devices } = createRequire(import.meta.url)('playwright'), { defaultBrowserType, ...iphone } = devices['iPhone 14'];
+    const open = () => p.page.locator('dialog').count(), quiet = async () => { await p.page.waitForTimeout(300); assert.equal(await open(), 0); };
+    // a new person sees it before typing anything
+    let p = await person({ page: true, ...iphone }); await has(p, 'Add this app to your Home Screen', 'Remind me later'); assert.equal(await p.b('Back up everything').count(), 0); await p.shot('43-install-new');
+    await p.b('Remind me later').click(); await setup(p, 'Alex'); await p.page.reload(); await has(p, 'This week'); await quiet();
+    // three days later it returns, and now says how to bring the data along
+    await seed(p, s => { s.installAsk -= 3 * 864e5; }); await has(p, 'Remind me later', 'Back up everything'); await p.shot('44-install-data'); await download(p, () => p.b('Back up everything').click());
+    await p.b("Don't show again").click(); await seed(p, s => { s.lastBackup = null; }); await has(p, 'This week'); await quiet();
+    await p.tab('Settings'); await p.shot('45-install-settings'); await p.b(/^Add to Home Screen/).click(); await has(p, 'Add this app to your Home Screen'); assert.equal(await p.b('Remind me later').count(), 0); await p.b('Close').click();
+    // after an update it waits for What's new, and it never interrupts a workout
+    await seed(p, s => { s.installAsk = 0; delete s.seenVersion; }); await has(p, "What's new"); assert.equal(await open(), 1); await p.b('Close').click(); await has(p, 'Remind me later'); await p.b('Remind me later').click();
+    await p.tab('Workouts'); await p.start('Core'); await seed(p, s => { s.installAsk = 0; }); await has(p, 'Set 1 of 3'); await quiet();
+    // Android keeps one set of data, so no backup is needed
+    const { defaultBrowserType: _, ...pixel } = devices['Pixel 7']; p = await person({ page: true, ...pixel }); await has(p, /three dots/); await p.b('Remind me later').click(); await setup(p, 'Alex'); await p.tab('Settings'); await p.b(/^Add to Home Screen/).click(); await has(p, /three dots/); assert.equal(await p.b('Back up everything').count(), 0);
+    // a computer is only told in Settings, and the icon never is
+    p = await person({ page: true }); await quiet(); await setup(p, 'Alex'); await p.tab('Settings'); await p.b(/^Add to Home Screen/).click(); await has(p, /on your phone/);
+    p = await person(iphone); await quiet(); await setup(p, 'Alex'); await p.tab('Settings'); await has(p, 'My data'); assert.equal(await p.b(/^Add to Home Screen/).count(), 0);
   },
   async 'design rules'() {
     const p = await person(); await setup(p, 'Alex', '75', ''); await has(p, 'Add your height to see your BMI.'); await p.b('Choose a workout').click(); await has(p, 'Common workouts');

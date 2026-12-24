@@ -3,8 +3,9 @@ import { EQUIPMENT } from '../lib/catalog.js';
 import { parseNum } from '../lib/calc.js';
 import { pausedBy, dayKey, addDays, mondayOf, planEnd, expirePlan, ownPlan } from '../lib/plan.js';
 import { readFile, exportBackup, exportWorkouts, importWorkouts, importProgram, isUpdate, shareOrDownload } from '../lib/files.js';
-import { h, autosave, button, field, text, number, select, seg, nav, back, icon, ask, toast } from '../ui.js';
+import { h, autosave, button, field, text, number, select, seg, nav, back, icon, ask, dialog, toast } from '../ui.js';
 import * as show from '../format.js';
+import { MAX_MS } from '../lib/store.js';
 import { profileForm } from './setup.js';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -21,11 +22,34 @@ export async function backUp(ctx) {
   if (await shareOrDownload(`workout-backup-${dayKey(Date.now())}.json`, exportBackup(ctx.state))) { ctx.save(d => { d.lastBackup = Date.now(); }); ctx.refresh(); }
 }
 
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const phone = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'apple' : /Android/.test(navigator.userAgent) ? 'android' : null;
+export const installDue = s => !installed && phone !== null && !s.active && Date.now() >= s.installAsk;
+
+// How to add the app to the Home Screen. remind: it came up by itself, so it can be put off.
+export async function showInstall(ctx, remind) {
+  const move = phone === 'apple' && ctx.state.profile.done; // on iPhone the icon and the browser keep separate data
+  const steps = {
+    apple: [['Tap the Share button ', icon('share'), '. In newer Safari it can be inside the ••• menu.'], 'Scroll down and tap Add to Home Screen, then Add.', 'Open the app from its new icon.'],
+    android: ['Tap the menu with three dots.', 'Tap Add to Home screen, then follow the steps.', 'Open the app from its new icon.'],
+  }[phone];
+  const never = await dialog('Add to Home Screen', close => [
+    h('h1', null, 'Add this app to your Home Screen'),
+    h('p', { style: 'margin-bottom:14px' }, steps ? 'It opens like a normal app, with more room on the screen.' : 'Open this page on your phone, then come back to Settings there to see the steps.'),
+    move && h('div', { class: 'card', style: 'margin-bottom:14px' }, h('p', { style: 'margin-bottom:12px' }, 'Do this first: your workouts do not move to the icon by themselves. Save a backup to Files, then in the new app tap Skip for now, Settings, Restore a backup.'), button('Back up everything', () => backUp(ctx), 'btn soft')),
+    steps && h('ol', { class: 'steps' }, steps.map(s => h('li', null, s))),
+    phone === 'apple' && !move && h('p', { class: 'm', style: 'margin-bottom:14px' }, 'Do this before you start. The icon and this page keep separate data.'),
+    remind ? [button('Remind me later', () => close(), 'btn'), button("Don't show again", () => close(true), 'btn soft gap')] : button('Close', () => close(), 'btn'),
+  ].flat());
+  if (remind) ctx.save(s => { s.installAsk = never ? MAX_MS : Date.now() + 3 * 864e5; });
+}
+
 export function render(ctx) {
   const s = ctx.state, p = s.profile;
   const toggle = (key, title, sub) => h('label', { class: 'row' }, h('div', { class: 'grow' }, title, sub && h('div', { class: 'm' }, sub)), h('input', { type: 'checkbox', checked: p[key], onchange: e => { const on = e.target.checked; ctx.save(d => { d.profile[key] = on; }); } }));
   return [
     h('h1', null, 'Settings'),
+    !installed && h('div', { class: 'list', style: 'margin-bottom:14px' }, h('button', { type: 'button', onclick: () => showInstall(ctx) }, h('div', { class: 'grow' }, 'Add to Home Screen', h('div', { class: 'm' }, 'Use it like a normal app')), icon('next', 18))),
     h('div', { class: 'list' }, nav('#/profile', 'Profile', 'Name, age, sex, units, weekly goal'), nav('#/equipment', 'My equipment', p.equipment.map(e => EQUIPMENT[e]).join(', ') || 'None ticked')),
     h('h2', null, 'During a workout'),
     h('div', { class: 'list' }, nav('#/rest', 'Rest timer', p.rest ? `${p.rest} seconds` : 'Off'), toggle('awake', 'Keep the screen on', 'Uses more battery'), toggle('beep', 'Beep when a timer ends', 'Silent if your phone is on silent')),
