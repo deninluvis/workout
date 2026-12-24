@@ -14,7 +14,8 @@ and watch themselves improve.
 - Feel personal: a one-time setup, then a greeting by name.
 - A home dashboard that sums up today, the week and the user's body.
 - Log weight and height over time.
-- Exchange workouts as files, so a trainer can send sets to people.
+- Share workouts as files with friends.
+- Let trainers build scheduled programs and send them to clients.
 
 ## Non-goals for now
 Accounts, syncing between devices, social features, food tracking, coaching
@@ -47,7 +48,9 @@ a greeting without a name and hides figures that lack their inputs.
 **Choose a workout**
 - Create new workout button at the top. No Gym / Home / Home + equipment bar.
 - My workouts, with today's planned one first. Create, edit, delete, share: a
-  name plus an ordered exercise list, each with a target number of sets.
+  name, an optional note and an ordered exercise list. Each exercise has target
+  sets, optional target reps (one number or a range such as 8 to 10) or time, and
+  its own rest time. Exercises can be reordered and removed.
 - Common workouts underneath, each saying what it needs: full body without
   equipment, dumbbell full body, gym push, gym pull, gym legs, core, stretch.
   Start one directly, or save a copy to My workouts to change it.
@@ -74,26 +77,43 @@ Duration is editable, in case the user forgets to press Finish.
 
 **Progress**
 - Exercises: choose one; see personal best, a chart and every past set.
-- Body: log weight and height by date (one entry per day, editable and
-  deletable); charts for weight, height and BMI.
+- Body: the top card only shows current weight, height and BMI. A separate
+  button, Log new weight or height, opens a panel with a date and empty boxes
+  that hint at the last values. An empty box means unchanged. One entry per day,
+  editable and deletable. Charts for weight, height and BMI.
 
-**Settings**: profile, units, My plan, owned equipment, rest time, import and
-share workouts, backup, restore.
+**Settings**: Profile and units, My plan, My equipment, Rest timer; Share with
+friends (share my workouts, import a file); For trainers (Client programs);
+My data (backup, restore).
 
 **My plan**: none, by day (each weekday has a workout or rest), or in order
 (the next workout waits until the current one is finished). Deleting a workout
 removes it from the plan.
 
 ## Workout files
-- A trainer builds workouts in the same app, then uses Share my workouts to
-  choose which to put in one file. It uses the phone's share sheet where
-  available, otherwise a download.
+- Share my workouts: choose which to put in one file. It uses the phone's share
+  sheet where available, otherwise a download.
 - The file holds the sender's chosen label, workout names, exercises, target
   sets, and any custom exercises used. No history or body data.
 - Import checks the file, shows its contents and lets the user pick. It only
   adds: nothing is replaced, and a repeated name gets a number.
 - A bad file changes nothing and says why. A workout file and a backup are told
   apart, so neither can be opened as the other.
+
+## Trainer programs
+- Client programs is a separate area. Its contents never appear in the trainer's
+  own workouts, plan, history or dashboard.
+- A program has a name, client name, length in weeks, a message, and a workout or
+  rest for each weekday. The same week repeats for the whole program.
+- A day is filled by building a workout or copying one of the trainer's own.
+  Later edits to the original do not change the copy.
+- Programs can be edited, copied for another client, deleted and sent. The list
+  shows when each was last sent.
+- The file leaves out the client's name. Changes need the file sent again.
+- The client previews it, picks a start date, then uses it as their plan or only
+  saves the workouts. Existing workouts and history are untouched. The previous
+  plan is kept and can be switched back; it also returns when the program ends.
+- Trainers cannot see client results; that needs accounts and a server.
 
 ## Body figures
 - BMI: kg / height in m squared. Scale marks 18.5, 25 and 30, the standard adult
@@ -107,8 +127,9 @@ removes it from the plan.
 ## Exercises
 - A copy of free-exercise-db (897 exercises, public domain) ships with the app,
   so search and filtering work offline.
-- Pictures load from the internet when viewed and are kept once seen. 24
-  exercises have none; the app shows their text only.
+- The database's own photos are used, by the user's decision. They load from the
+  internet when viewed and are kept once seen. The exercise page shows both the
+  start and finish photo. 24 exercises have none; the app shows their text only.
 - Exercise filter: Gym shows everything. Home shows `body only`. My equipment
   adds the types ticked in Settings.
 - The data labels some exercises that need a bar, bench or similar as
@@ -162,7 +183,12 @@ Compendium of Physical Activities.
   a browser run-through of the main flow, including offline.
 - Hosting: any static HTTPS host. GitHub Pages is the suggestion.
 
-## Later: Apple Health
+## Later: health sync
+First test Google Health, which accepts workouts from web apps and is documented
+as syncing exercise sessions with Apple Health on iPhone. Unconfirmed: whether it
+passes on workouts from other apps, and whether sign-in needs a server. Sync must
+be optional and off by default. If that route fails:
+
 Wrap this app with Capacitor and a Health plugin. Building it needs a Mac with
 Xcode or a cloud build service. Saved workouts already hold start, duration,
 type and calories, which is what Health needs. The wrapped app has separate
