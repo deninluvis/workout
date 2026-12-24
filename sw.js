@@ -1,6 +1,6 @@
 // Offline support: each version's files are cached together and swapped in as one set.
 // Phones only get an update when VERSION changes. Exercise photos are kept once seen.
-const VERSION = '1.1.0', APP = 'app-' + VERSION, PHOTOS = 'photos-1', KEEP = 200;
+const VERSION = '1.2.0', APP = 'app-' + VERSION, PHOTOS = 'photos-1', KEEP = 200;
 const FILES = ['./', 'app.js', 'ui.js', 'format.js', 'style.css', 'manifest.webmanifest', 'data/exercises.json', 'data/common-workouts.json',
   ...['calc', 'catalog', 'store', 'plan', 'files', 'changes'].map(f => `lib/${f}.js`),
   ...['setup', 'home', 'choose', 'editor', 'picker', 'log', 'history', 'progress', 'settings', 'programs'].map(f => `screens/${f}.js`),

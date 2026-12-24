@@ -30,7 +30,9 @@ async function person(opts = {}) {
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET/.test(m.text())) problems.push(m.text()); });
   await page.goto(url);
   const b = (name, o = {}) => page.getByRole('button', { name, exact: true, ...o });
-  return { context, page, b, text: () => page.locator('body').innerText(), tab: n => page.locator('#tabs').getByRole('link', { name: n, exact: true }).click(),
+  const row = name => page.locator('main').getByRole('link', { name: new RegExp('^' + name) });
+  return { context, page, b, row, start: async name => { await row(name).click(); await b('Start').click(); }, finish: async () => { await page.getByRole('link', { name: 'All exercises' }).click(); await b('Finish workout').click(); },
+     text: () => page.locator('body').innerText(), tab: n => page.locator('#tabs').getByRole('link', { name: n, exact: true }).click(),
     shot: async n => { if (shots) { mkdirSync(shots, { recursive: true }); await page.waitForTimeout(700); await page.screenshot({ path: path.join(shots, n + '.png') }); } } };
 }
 async function setup(p, name, kg = '75', cm = '178') {
@@ -69,21 +71,23 @@ const tests = {
     await p.page.getByLabel('Move Pushups', { exact: true }).press('ArrowUp'); await p.shot('04-create');
     await p.b('Save workout').click(); await has(p, 'Home push day');
     const w = (await state(p)).workouts[0]; assert.deepEqual(w.items.map(i => i.ex), ['Pushups', 'Dumbbell_Bench_Press']);
-    await p.b('Start Home push day').click();
+    await p.row('Home push day').click(); await has(p, '3 sets of 10 reps'); await p.shot('23-preview'); await p.b('Start').click();
+    await has(p, 'Set 1 of 3', 'Do this 10 times.'); await p.page.getByRole('link', { name: 'All exercises' }).click(); await p.b(/^Dumbbell Bench Press/).click();
     const kg = p.page.getByLabel('Dumbbell Bench Press set 1 kg'), reps = p.page.getByLabel('Dumbbell Bench Press set 1 reps');
-    await kg.fill('22,5'); await reps.fill('10'); await p.b('Dumbbell Bench Press set 1 done').click();
-    await has(p, 'Rest');
+    await kg.fill('22,5'); await reps.fill('10'); await p.b('Set done').click();
+    await has(p, 'Rest', 'Dumbbell Bench Press, set 2 of 3', /Last set: 22.5 kg × 10/); await p.shot('24-rest');
     await p.page.reload(); await p.page.getByRole('link', { name: 'Home', exact: true }).click(); await has(p, 'Workout in progress'); await p.b('Resume workout').click();
-    assert.equal(await kg.inputValue(), '22.5'); assert.equal(await p.b('Dumbbell Bench Press set 1 done').getAttribute('aria-pressed'), 'true');
-    await p.b('Finish').click(); await has(p, 'How hard was it?');
+    await p.b('Start next set').click(); assert.equal(await p.page.getByLabel('Dumbbell Bench Press set 2 kg').inputValue(), '22.5', 'the weight carries over');
+    await p.b('Change sets').click(); assert.equal(await kg.inputValue(), '22.5'); assert.equal(await p.b('Dumbbell Bench Press set 1 done').getAttribute('aria-pressed'), 'true'); await p.b('Done').click(); await has(p, 'Set 2 of 3');
+    await p.page.getByRole('link', { name: 'All exercises' }).click(); await has(p, '1 of 3 sets done', 'Not started'); await p.shot('25-all-exercises'); await p.b('Finish workout').click(); await has(p, 'How hard was it?');
     await p.page.getByLabel('Minutes', { exact: true }).fill('300'); await p.b('Save workout').click(); await has(p, /300 minutes/); await p.b('Cancel').click();
     await p.page.getByLabel('Minutes', { exact: true }).fill('48'); await p.shot('06-finish'); await p.b('Save workout').click();
     const s = (await state(p)).sessions[0]; assert.equal(s.mins, 48); assert.ok(s.kcal > 200); assert.equal(s.items.length, 1); assert.equal((await state(p)).active, null);
     // second time shows last numbers, and beating them is a best
     await seed(p, s => { s.sessions[0].start -= 864e5; });
-    await p.b('Start workout').click(); await p.b('Start Home push day').click(); await has(p, /Last time: 22.5 kg × 10/);
-    assert.equal(await kg.inputValue(), '22.5'); await kg.fill('25'); await p.b('Dumbbell Bench Press set 1 done').click(); await p.shot('05-logging');
-    await p.b('Finish').click(); await has(p, 'Personal best'); await p.b('Save workout').click(); await has(p, 'Latest improvement');
+    await p.b('Start workout').click(); await p.start('Home push day'); await p.page.getByRole('link', { name: 'All exercises' }).click(); await p.b(/^Dumbbell Bench Press/).click(); await has(p, /Last time: 22.5 kg × 10/);
+    assert.equal(await kg.inputValue(), '22.5'); await p.b('More weight').click(); assert.equal(await kg.inputValue(), '25'); await p.shot('05-logging'); await p.b('Set done').click();
+    await p.finish(); await has(p, 'Personal best'); await p.b('Save workout').click(); await has(p, 'Latest improvement');
     // an empty workout can be discarded, but asks first
     await p.b('Start workout').click(); await p.b('Start an empty workout').click(); await p.b('Discard workout').click(); await p.b('Cancel').click(); assert.ok((await state(p)).active);
     await p.b('Discard workout').click(); await p.b('Discard').click(); await has(p, 'This week'); assert.equal((await state(p)).active, null);
@@ -91,8 +95,7 @@ const tests = {
   async 'own exercise, time and cardio'() {
     const p = await person(); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.b('Start an empty workout').click();
     await p.b('Add exercise').click(); await p.b('Create my own exercise').click(); await p.page.getByLabel('Exercise name').fill('Garden sprint'); await p.page.getByLabel('What to record').selectOption('cardio'); await p.b('Save exercise').click();
-    await p.page.getByLabel('Garden sprint set 1 min').fill('31'); await p.page.getByLabel('Garden sprint set 1 km').fill('5.2'); await p.b('Garden sprint set 1 done').click();
-    await p.b('Finish').click(); await p.b('Save workout').click();
+    await p.page.getByLabel('Garden sprint set 1 min').fill('31'); await p.page.getByLabel('Garden sprint set 1 km').fill('5.2'); await p.b('Set done').click(); await has(p, 'Workout done'); await p.b('Save workout').click();
     const s = (await state(p)).sessions[0]; assert.deepEqual([s.items[0].sets[0].mins, s.items[0].sets[0].km], [31, 5.2]);
   },
   async 'history and progress'() {
@@ -144,29 +147,29 @@ const tests = {
     await seed(p, (s, item) => { s.workouts = ['A', 'B'].map(n => ({ id: n, name: 'Day ' + n, note: '', items: [item] })); }, item);
     await p.tab('Settings'); await p.page.getByRole('link', { name: /My plan/ }).click(); await p.b('In order').click();
     for (const n of ['Day A', 'Day B']) await p.page.getByLabel('Add a workout to the order').selectOption({ label: n });
-    await p.tab('Home'); await has(p, 'Day A'); await p.b('Start workout').click(); await p.shot('16-choose'); await p.b('Start Day A').click(); await p.b('Pushups set 1 done').click(); await p.b('Finish').click(); await p.b('Save workout').click(); await has(p, 'Day B');
-    await p.b('Start workout').click(); await p.b('Open Day B').click(); await p.b('Delete').click(); await p.b('Delete workout').click(); await p.b('Open Day B').waitFor({ state: 'detached' }); assert.deepEqual((await state(p)).plan.order, ['A']);
+    await p.tab('Home'); await has(p, 'Day A'); await p.b('Start workout').click(); await p.shot('16-choose'); await p.start('Day A'); await p.b('Set done').click(); await p.b('Save workout').click(); await has(p, 'Day B');
+    await p.b('Start workout').click(); await p.row('Day B').click(); await p.b('Delete').click(); await p.b('Delete workout').click(); await has(p, 'Common workouts'); assert.equal(await p.row('Day B').count(), 0); assert.deepEqual((await state(p)).plan.order, ['A']);
   },
   async 'nothing typed is lost'() {
-    const p = await person(); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.b('Start Dumbbell full body').click();
+    const p = await person(); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.start('Dumbbell full body');
     const kg = n => p.page.getByLabel(`Dumbbell Lunges set ${n} kg`), press = n => p.b(n).evaluate(e => e.click()); // a tap that does not move focus, as on iPhone
-    await has(p, 'Target: 3 sets of 10 reps');
-    await kg(1).pressSequentially('40'); await press('Dumbbell Lunges set 2 done'); assert.equal(await kg(1).inputValue(), '40');
-    await kg(3).pressSequentially('42'); await p.page.locator('#add-0').evaluate(e => e.click()); assert.equal(await kg(3).inputValue(), '42'); assert.equal(await kg(4).inputValue(), '42');
-    await p.b('Dumbbell Lunges set 1 done').click(); await p.b('Finish').click(); await p.b('Save workout').click();
+    await has(p, 'Do this 10 times.'); await p.b('Less weight').click(); assert.equal(await kg(1).inputValue(), '');
+    await kg(1).pressSequentially('37,5'); await p.b('More weight').evaluate(e => e.click()); await p.page.waitForTimeout(400); await press('Set done'); await p.b('Change').click(); assert.equal(await kg(1).inputValue(), '40'); assert.equal(await kg(2).inputValue(), '40');
+    await kg(3).fill('42'); await p.page.locator('#add-0').evaluate(e => e.click()); assert.equal(await kg(3).inputValue(), '42'); assert.equal(await kg(4).inputValue(), '42');
+    await p.b('Done').click(); await p.b('Start next set').click(); await p.finish(); await p.b('Save workout').click();
     await p.tab('History'); await p.page.getByRole('link', { name: /Dumbbell full body/ }).click(); await kg(1).click(); await p.page.keyboard.type('50');
     await p.page.getByLabel('Dumbbell Lunges set 1 reps').click(); await p.page.keyboard.type('12'); await p.page.locator('#add-0').click(); await p.page.getByLabel('Minutes', { exact: true }).fill('45'); await p.tab('Home');
-    const s = (await state(p)).sessions[0], first = s.items[0].sets[0]; assert.deepEqual([first.kg, first.reps, s.mins], [50, 12, 45]); assert.equal(s.items[0].sets.length, 3);
+    const s = (await state(p)).sessions[0], first = s.items[0].sets[0]; assert.deepEqual([first.kg, first.reps, s.mins], [50, 12, 45]); assert.equal(s.items[0].sets.length, 2);
   },
   async 'leaving an editor asks first'() {
     const p = await person(); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.b('Create new workout').click(); await p.page.getByLabel('Workout name').fill('Draft');
     await p.page.goBack(); await has(p, /Discard your changes/); await p.b('Keep editing').click(); assert.equal(await p.page.getByLabel('Workout name').inputValue(), 'Draft');
     await p.page.keyboard.press('Escape'); await p.b('Keep editing').click(); await p.b('Cancel').click(); await p.b('Discard changes').click(); await p.page.getByLabel('Workout name').waitFor({ state: 'detached' }); await has(p, 'Common workouts');
     await p.b('Create new workout').click(); await p.b('Cancel').click(); await p.page.getByLabel('Workout name').waitFor({ state: 'detached' });
-    await p.b('Open Core').click(); await p.page.goBack(); await p.b('Close').waitFor({ state: 'detached' }); await has(p, 'Common workouts');
+    await p.row('Core').click(); await has(p, 'Side Bridge'); await p.page.goBack(); await has(p, 'Common workouts');
   },
   async 'full storage is never called saved'() {
-    const p = await person(); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.b('Start Core').click(); await p.b('Plank set 1 done').click(); await p.b('Finish').click();
+    const p = await person(); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.start('Core'); await p.b('Set done').click(); await p.finish();
     await p.page.evaluate(() => { window.real = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('QuotaExceededError'); }; });
     await p.b('Save workout').click(); await has(p, /Could not save/); await p.page.waitForTimeout(100); assert.ok(!(await p.text()).includes('Workout saved'));
     await p.page.evaluate(() => { Storage.prototype.setItem = window.real; }); await p.b('Save workout').click(); await has(p, 'This week'); assert.equal((await state(p)).sessions.length, 1);
@@ -179,9 +182,9 @@ const tests = {
   },
   async 'whats new after an update'() {
     const p = await person(), top = async l => (await l.boundingBox()).y; assert.ok(await top(p.b('lb, ft')) < await top(p.page.getByLabel('Weight')), 'units come first'); await setup(p, 'Alex'); await p.page.reload(); await has(p, 'This week'); assert.equal(await p.page.locator('dialog').count(), 0, 'not shown to new people');
-    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.1.0'); await p.shot('17-whats-new'); await p.b('Close').click();
+    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.2.0'); await p.shot('17-whats-new'); await p.b('Close').click();
     await p.page.reload(); await has(p, 'This week'); await p.page.waitForTimeout(200); assert.equal(await p.page.locator('dialog').count(), 0, 'shown once');
-    await p.tab('Settings'); await has(p, 'Version 1.1.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
+    await p.tab('Settings'); await has(p, 'Version 1.2.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
     await link.scrollIntoViewIfNeeded(); await p.shot('18-version');
   },
   async 'menu stays at the bottom'() {
@@ -193,7 +196,8 @@ const tests = {
     }
     await p.tab('Settings'); await has(p, 'Version'); await p.page.getByText(/^Version/).scrollIntoViewIfNeeded();
     const gap = await p.page.evaluate(() => document.getElementById('tabs').getBoundingClientRect().top - [...document.querySelectorAll('main a')].at(-1).getBoundingClientRect().bottom); assert.ok(gap >= 0 || await p.page.evaluate(() => { const m = document.querySelector('main'); m.scrollTo(0, 1e6); return document.getElementById('tabs').getBoundingClientRect().top >= [...m.querySelectorAll('a')].at(-1).getBoundingClientRect().bottom; }));
-    await p.tab('Home'); await p.b('Start workout').click(); await p.b('Start Gym push').click(); await p.page.locator('#add-3').scrollIntoViewIfNeeded(); const before = await p.page.evaluate(() => document.querySelector('main').scrollTop);
+    await seed(p, s => { s.sessions = [{ id: 'long', name: 'Long', workoutId: null, start: Date.now(), mins: 30, effort: 'moderate', kcal: null, items: ['Pushups', 'Plank', 'Barbell_Squat', 'Leg_Press', 'Face_Pull'].map(ex => ({ ex, rest: null, sets: Array(3).fill({ kg: null, reps: 5, secs: 5, mins: null, km: null, done: true }) })) }]; });
+    await p.tab('History'); await p.row('Long').click(); await p.page.locator('#add-3').scrollIntoViewIfNeeded(); const before = await p.page.evaluate(() => document.querySelector('main').scrollTop);
     assert.ok(before > 0); await p.page.locator('#add-3').click(); assert.ok(Math.abs(await p.page.evaluate(() => document.querySelector('main').scrollTop) - before) < 5, 'adding a set keeps the place');
   },
   async 'notes, screen and beep'() {
@@ -206,15 +210,25 @@ const tests = {
     await p.page.reload(); await setup(p, 'Alex'); await seed(p, s => { s.profile.rest = 1; });
     const awake = () => p.page.evaluate(() => locks), beeps = () => p.page.evaluate(() => beeps);
     await seed(p, s => { s.workouts = [{ id: 'w1', name: 'Quick', note: '', items: [{ ex: 'Pushups', sets: 3, reps: '10', secs: null, rest: null }] }]; });
-    await p.b('Start workout').click(); await p.b('Start Quick').click(); await has(p, 'Discard workout'); await p.page.waitForTimeout(50);
-    assert.equal(await awake(), 1); await p.b('Pushups set 1 done').click(); await p.page.waitForTimeout(1800); assert.ok(await beeps() > 0, 'beeps when rest ends'); assert.equal(await awake(), 1, 'one lock, however often the page redraws');
-    await p.page.getByLabel('Note for next time').pressSequentially('Seat height 4'); await p.shot('19-note'); await p.b('Finish').evaluate(e => e.click()); await p.b('Save workout').click(); await has(p, 'This week'); assert.equal(await awake(), 0);
-    assert.equal((await state(p)).sessions[0].note, 'Seat height 4');
-    await p.tab('History'); await p.page.getByRole('link', { name: /Quick/ }).click(); const box = p.page.getByLabel('Note', { exact: true }); assert.equal(await box.inputValue(), 'Seat height 4'); await box.fill('Seat height 5'); await p.tab('Settings');
+    await p.b('Start workout').click(); await p.start('Quick'); await has(p, 'Set 1 of 3'); await p.page.waitForTimeout(50);
+    assert.equal(await awake(), 1); await p.b('Set done').click(); await p.page.waitForTimeout(1800); assert.ok(await beeps() > 0, 'beeps when rest ends'); assert.equal(await awake(), 1, 'one lock, however often the page redraws');
+    await has(p, 'Rest is over'); await p.b('Start next set').click(); await has(p, 'Set 2 of 3'); await p.page.getByRole('link', { name: 'All exercises' }).click(); assert.equal(await awake(), 1);
+    await p.page.getByLabel('Note for next time').pressSequentially('Seat height 4'); await p.shot('19-note'); await p.page.waitForTimeout(400); await p.b('Finish workout').evaluate(e => e.click()); assert.equal(await p.page.getByLabel('Note for next time').inputValue(), 'Seat height 4'); await p.page.getByLabel('Note for next time').fill('Seat height 6'); await p.b('Save workout').evaluate(e => e.click()); await has(p, 'This week'); assert.equal(await awake(), 0);
+    assert.equal((await state(p)).sessions[0].note, 'Seat height 6');
+    await p.tab('History'); await p.page.getByRole('link', { name: /Quick/ }).click(); const box = p.page.getByLabel('Note', { exact: true }); assert.equal(await box.inputValue(), 'Seat height 6'); await box.fill('Seat height 5'); await p.tab('Settings');
     await has(p, 'During a workout'); await p.page.getByLabel('Keep the screen on').uncheck(); await p.page.getByLabel('Beep when rest ends').uncheck(); await p.shot('20-workout-settings');
     await p.page.reload(); await p.tab('Settings'); assert.equal(await p.page.getByLabel('Keep the screen on').isChecked(), false);
-    await p.tab('Home'); await p.b('Start workout').click(); await p.b('Start Quick').click(); await has(p, 'Seat height 5'); await p.shot('21-last-note');
-    await p.b('Pushups set 1 done').click(); await p.page.waitForTimeout(1800); assert.deepEqual([await awake(), await beeps()], [0, 0], 'both can be turned off');
+    await p.tab('Home'); await p.b('Start workout').click(); await p.row('Quick').click(); await has(p, 'Seat height 5'); await p.b('Start').click(); await has(p, 'Set 1 of 3', 'Seat height 5'); await p.shot('21-last-note');
+    await p.b('Set done').click(); await p.page.waitForTimeout(1800); assert.deepEqual([await awake(), await beeps()], [0, 0], 'both can be turned off');
+  },
+  async 'guided from first to last set'() {
+    const p = await person({ viewport: { width: 375, height: 667 } }); await setup(p, 'Alex'); await p.b('Start workout').click(); await p.start('Full body stretch');
+    // no rest in this one: 16 taps, then done, and a double tap counts once
+    await p.b('Set done').dblclick(); await has(p, 'Set 2 of 2'); await p.b('Set done').click(); await has(p, "Child's Pose");
+    for (let i = 2; i < 16; i++) await p.b('Set done').click();
+    await has(p, 'Workout done'); await p.page.getByRole('link', { name: 'Back' }).click(); await has(p, 'All exercises'); await p.b(/^Cat Stretch/).click(); await has(p, 'Cat Stretch');
+    await p.b('Remove Cat Stretch').click(); await p.b('Remove').click(); await has(p, 'All exercises'); await p.b(/^Cat Stretch/).waitFor({ state: 'detached' });
+    await p.b('Finish workout').click(); await p.b('Save workout').click(); await has(p, 'This week'); assert.equal((await state(p)).sessions[0].items.length, 7);
   },
   async 'streak and backup reminder'() {
     const p = await person(); await setup(p, 'Alex'); assert.ok(!(await p.text()).includes('Back up'));
@@ -224,9 +238,9 @@ const tests = {
   },
   async 'works offline'() {
     const p = await person(); await setup(p, 'Alex'); await p.page.evaluate(() => navigator.serviceWorker.ready); await p.page.reload(); await p.page.waitForTimeout(500);
-    await p.b('Start workout').click(); await p.b('Open Full body, no equipment').click(); await p.b('Close').click();
+    await p.b('Start workout').click(); await p.row('Full body, no equipment').click(); await has(p, 'Mountain Climbers'); await p.page.goBack();
     await p.context.setOffline(true); await p.page.reload(); await has(p, 'Common workouts');
-    await p.b('Start Full body, no equipment').click(); await p.b('Pushups set 1 done').click(); await p.b('Finish').click(); await p.b('Save workout').click(); await has(p, 'This week'); assert.equal((await state(p)).sessions.length, 1);
+    await p.start('Full body, no equipment'); await p.b('Set done').click(); await p.finish(); await p.b('Save workout').click(); await has(p, 'This week'); assert.equal((await state(p)).sessions.length, 1);
     await p.context.setOffline(false);
   },
 };

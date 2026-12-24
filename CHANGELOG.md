@@ -1,5 +1,13 @@
 # Change log
 
+## 1.2.0 (2026-12-24)
+
+- Workouts now guide you one set at a time: photos, what to do, one big button, then a rest countdown.
+- Choosing a workout shows a photo, how long it takes and what you need. See every exercise before you start.
+- Plus and minus buttons for weight and reps. The weight carries over to your next set.
+- All exercises lets you jump ahead, add an exercise or finish early.
+- The beep now plays on any screen of the workout.
+
 ## 1.1.0 (2026-12-24)
 
 - Fixed: the menu at the bottom could move up on History and Progress in Safari.

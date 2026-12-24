@@ -99,3 +99,19 @@ test('the latest note for the same workout comes back', () => {
   assert.equal(p.lastNote(d, { workoutId: null, name: 'Core' }).note, 'Common');
   assert.equal(p.lastNote(d, { workoutId: null, name: 'Push' }), null);
 });
+
+test('the guide moves through sets, and carries on from where the person jumped', () => {
+  const s = (...items) => ({ items: items.map(sets => ({ sets: [...sets].map(x => ({ done: x === 'x' })) })) });
+  assert.deepEqual(p.nextSet(s('..', '..'), null), { item: 0, set: 0 });
+  assert.deepEqual(p.nextSet(s('xx', 'x.', '..'), 0), { item: 1, set: 1 });
+  assert.deepEqual(p.nextSet(s('..', '..', 'x.'), null), { item: 2, set: 1 }, 'after a restart, the exercise already begun');
+  assert.deepEqual(p.nextSet(s('..', 'xx', 'xx'), 1), { item: 0, set: 0 }, 'skipped ones come back at the end');
+  assert.deepEqual(p.nextSet(s('..', '..'), 9), { item: 0, set: 0 });
+  assert.equal(p.nextSet(s('xx'), 0), null); assert.equal(p.nextSet(s(), null), null);
+});
+
+test('a workout says roughly how long it takes', () => {
+  const w = (...items) => ({ items: items.map(([sets, secs, rest]) => ({ sets, secs, rest })) });
+  assert.equal(p.aboutMins(w([3, null, 90], [3, null, 90], [3, null, 90], [3, null, 90], [3, null, 90], [2, null, 60]), 90), 35);
+  assert.equal(p.aboutMins(w([1, 1800, 0]), 90), 30); assert.equal(p.aboutMins(w([1, 30, null]), 0), 5);
+});

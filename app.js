@@ -13,7 +13,7 @@ import * as programs from './screens/programs.js';
 
 // route: [screen, highlighted tab]
 const ROUTES = {
-  home: [home.render, 'home'], choose: [choose.render, 'home'], log: [log.render, null], finish: [log.finish, null],
+  home: [home.render, 'home'], choose: [choose.render, 'home'], preview: [choose.preview, null], log: [log.render, null], exercises: [log.exercises, null], sets: [log.sets, null], finish: [log.finish, null],
   history: [past.render, 'history'], session: [past.session, 'history'], progress: [progress.render, 'progress'], body: [progress.body, 'progress'],
   settings: [settings.render, 'settings'], profile: [settings.profile, 'settings'], plan: [settings.plan, 'settings'], equipment: [settings.equipment, 'settings'],
   rest: [settings.rest, 'settings'], share: [settings.share, 'settings'], import: [settings.importFile, 'settings'], programs: [programs.render, 'settings'],
@@ -39,6 +39,8 @@ const ctx = {
   // Saves a change. Returns false when it was refused or could not be stored; the person has then been told.
   save(fn) { try { return store.update(fn); } catch (e) { toast(e.message); return false; } },
   go(route) { if (location.hash === '#/' + route) draw(); else location.hash = '#/' + route; },
+  // The next step on the same page: redraws from the top, keeping focus
+  next() { ctx.refresh(); main.scrollTop = 0; },
   // Redraws in place, keeping scroll and focus
   refresh() { const y = main.scrollTop, id = document.activeElement?.id; draw(); main.scrollTop = y; if (id) document.getElementById(id)?.focus({ preventScroll: true }); },
 };
@@ -47,7 +49,7 @@ const ctx = {
 // refuse until the first tap, so it is asked for again on every redraw.
 let awake = null;
 function stayAwake() {
-  const want = location.hash === '#/log' && Boolean(store.state.active) && store.state.profile.awake && !document.hidden;
+  const want = /^#\/(log|exercises|sets)/.test(location.hash) && Boolean(store.state.active) && store.state.profile.awake && !document.hidden;
   if (want && !awake) awake = navigator.wakeLock?.request('screen').catch(() => { awake = null; });
   else if (!want && awake) { awake.then(lock => lock?.release()); awake = null; }
 }

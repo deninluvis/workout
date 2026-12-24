@@ -37,6 +37,14 @@ export function target(item, kind) {
   if (item.secs) return `${count} of ${kind === 'cardio' ? mins(item.secs / 60) : item.secs + ' s'}`;
   return item.reps ? `${count} of ${item.reps.replace('-', ' to ')} reps` : count;
 }
+// The same target as a plain instruction. Takes what target() made.
+export function doThis(text) {
+  const goal = text?.split(' of ')[1];
+  if (!goal) return 'Enter what you did.';
+  if (!goal.endsWith(' reps')) return `Do this for ${goal.replace(/ s$/, ' seconds')}.`;
+  const reps = goal.slice(0, -5);
+  return /^\d/.test(reps) ? `Do this ${reps} ${reps === '1' ? 'time' : 'times'}.` : `Goal: ${goal}.`;
+}
 export const sets = (list, u) => list.map(s => set(s, u)).join(list.some(s => s.mins) ? '; ' : ', ');
 
 const BEST = { kg: kg, max: (v, u) => kg(v, u) + ' one-rep max', reps: v => plural(v, 'rep'), secs: v => `${v} s`, mins: v => `${v} min`, km: (v, u) => `${fromKm(v, u)} ${distUnit(u)}` };

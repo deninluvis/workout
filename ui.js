@@ -20,6 +20,13 @@ export function svg(tag, attrs, ...children) {
   el.append(...children.flat());
   return el;
 }
+// The one main button of a screen, always in the same place. It ignores taps for a moment after
+// appearing, so a double tap on the screen before does not press it too.
+export function foot(label, onclick, cls = 'btn big') {
+  const b = button(label, () => { if (b.ariaDisabled !== 'true') onclick(); }, cls, { id: 'main-button', 'aria-disabled': 'true' });
+  setTimeout(() => { b.ariaDisabled = 'false'; }, 350);
+  return h('div', { class: 'foot' }, b);
+}
 const PATHS = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', history: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18', progress: 'M4 19V5M4 19h16M7 15l4-4 3 2 5-6',
   settings: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4M4 12h16', tick: 'M5 12l5 5L19 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18', move: 'M5 9h14M5 15h14',
