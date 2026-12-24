@@ -140,7 +140,11 @@ const tests = {
     const s = await state(t); assert.deepEqual([s.workouts, s.plan, s.sessions], [own.workouts, own.plan, own.sessions]); assert.ok(s.programs[0].sent);
     const c = await person(); await setup(c, 'Maya'); await c.tab('Settings'); await c.page.getByRole('link', { name: /Import a file/ }).click(); await c.page.getByLabel('Choose a file').setInputFiles(file);
     await has(c, 'Start light.', /6 week program from Sam/); await c.b('Today').click(); await c.shot('14-client-import'); await c.b('Use as my plan').click(); await has(c, "Today's plan", 'Full body A');
-    await c.tab('Workouts'); await c.page.getByRole('link', { name: /My plan/ }).click(); await c.shot('15-plan'); await c.b('Go back to my own plan').click(); assert.equal((await state(c)).plan.kind, 'none'); assert.equal((await state(c)).workouts.length, 1);
+    await c.tab('Workouts'); await has(c, 'From your trainer Sam', 'Beginner strength'); assert.equal(await c.page.getByRole('heading', { name: 'My workouts' }).count(), 0); await c.shot('33-from-trainer');
+    await c.row('Full body A').click(); await has(c, 'From your trainer Sam'); await c.shot('34-trainer-preview'); await c.page.getByRole('link', { name: 'Workouts', exact: true }).click();
+    // sent again: replaces, says so, and does not add a second copy
+    await c.tab('Settings'); await c.page.getByRole('link', { name: /Import a file/ }).click(); await c.page.getByLabel('Choose a file').setInputFiles(file); await has(c, /You already have this program/); await c.shot('35-newer-version'); await c.b('Only save the workouts').click(); await has(c, 'From your trainer Sam'); assert.equal((await state(c)).workouts.length, 1);
+    await c.page.getByRole('link', { name: /My plan/ }).click(); await c.shot('15-plan'); await c.b('Go back to my own plan').click(); assert.equal((await state(c)).plan.kind, 'none'); assert.equal((await state(c)).workouts.length, 1);
   },
   async 'plan by day and in order, delete clears it'() {
     const p = await person(); await setup(p, 'Alex'); const item = { ex: 'Pushups', sets: 1, reps: '10', secs: null, rest: 0 };
@@ -182,9 +186,9 @@ const tests = {
   },
   async 'whats new after an update'() {
     const p = await person(), top = async l => (await l.boundingBox()).y; assert.ok(await top(p.b('lb, ft')) < await top(p.page.getByLabel('Weight')), 'units come first'); await setup(p, 'Alex'); await p.page.reload(); await has(p, 'This week'); assert.equal(await p.page.locator('dialog').count(), 0, 'not shown to new people');
-    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.3.1'); await p.shot('17-whats-new'); await p.b('Close').click();
+    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.4.0'); await p.shot('17-whats-new'); await p.b('Close').click();
     await p.page.reload(); await has(p, 'This week'); await p.page.waitForTimeout(200); assert.equal(await p.page.locator('dialog').count(), 0, 'shown once');
-    await p.tab('Settings'); await has(p, 'Version 1.3.1'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
+    await p.tab('Settings'); await has(p, 'Version 1.4.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
     await link.scrollIntoViewIfNeeded(); await p.shot('18-version');
   },
   async 'menu stays at the bottom'() {
@@ -238,6 +242,7 @@ const tests = {
     // a quick double tap never gets past the second question
     await p.b('Cancel workout').click(); await has(p, 'Cancel this workout?'); await p.shot('31-cancel-1'); await p.b('Yes, cancel it').dblclick(); await has(p, '1 set will be deleted'); await p.shot('32-cancel-2'); assert.ok((await state(p)).active);
     await p.page.keyboard.press('Escape'); assert.ok((await state(p)).active);
+    await p.b('Cancel workout').click(); await p.b('Save what I did').click(); await has(p, 'Save your workout', 'Not saved yet'); await p.page.getByRole('link', { name: 'Back', exact: true }).click();
     await p.b('Cancel workout').click(); await p.b('Yes, cancel it').click(); await p.b('Yes, delete it').click(); await has(p, 'Workout cancelled.', 'This week');
     const s = await state(p); assert.equal(s.active, null); assert.equal(s.sessions.length, 0); await p.page.reload(); await has(p, 'Ready to train?');
   },

@@ -2,7 +2,7 @@ import { parseNum, toKg, fromKg, sessionKcal } from '../lib/calc.js';
 import { cardioMet } from '../lib/catalog.js';
 import { nextSet, lastNote, lastSets, newBests, afterFinish, bodyFacts } from '../lib/plan.js';
 import { newId } from '../lib/store.js';
-import { h, icon, button, field, number, seg, line, best, ask, toast, back, photo, foot } from '../ui.js';
+import { h, icon, button, field, number, seg, line, best, ask, dialog, toast, back, photo, foot } from '../ui.js';
 import * as show from '../format.js';
 import { pickExercise, exerciseInfo } from './picker.js';
 
@@ -242,7 +242,12 @@ function resting(ctx, a, next) {
 const cancel = ctx => button('Cancel workout', async () => {
   flush();
   const n = ctx.state.active.items.reduce((t, i) => t + doneIn(i), 0);
-  if (!(await ask('Cancel this workout?', 'Yes, cancel it', 'Keep going'))) return;
+  const answer = await dialog('Cancel this workout?', close => [
+    h('p', { style: 'font-size:calc(18 * var(--px));margin-bottom:18px' }, 'Cancel this workout?'),
+    n > 0 && button('Save what I did', () => close('save')), button('Yes, cancel it', () => close('cancel'), n ? 'btn soft gap' : 'btn'), button('Keep going', () => close(), 'btn soft gap'),
+  ]);
+  if (answer === 'save') return ctx.go('finish');
+  if (answer !== 'cancel') return;
   if (!(await ask(`Are you sure? ${n ? `${show.plural(n, 'set')} will be deleted and cannot be brought back.` : 'No sets are done yet.'}`, 'Yes, delete it', 'Keep going'))) return;
   setRest(ctx, null);
   if (ctx.save(s => { s.active = null; })) { ctx.go('home'); toast('Workout cancelled.'); }

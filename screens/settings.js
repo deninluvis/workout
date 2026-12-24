@@ -2,7 +2,7 @@ import { VERSION, CHANGELOG_URL } from '../lib/changes.js';
 import { EQUIPMENT } from '../lib/catalog.js';
 import { parseNum } from '../lib/calc.js';
 import { dayKey, addDays, mondayOf, planEnd, expirePlan, ownPlan } from '../lib/plan.js';
-import { readFile, exportBackup, exportWorkouts, importWorkouts, importProgram, shareOrDownload } from '../lib/files.js';
+import { readFile, exportBackup, exportWorkouts, importWorkouts, importProgram, isUpdate, shareOrDownload } from '../lib/files.js';
 import { h, autosave, button, field, text, number, select, seg, nav, back, icon, ask, toast } from '../ui.js';
 import * as show from '../format.js';
 import { profileForm } from './setup.js';
@@ -102,7 +102,7 @@ export function importFile(ctx) {
   const area = h('div');
   // The full contents, so people can see what they are adding
   const inside = (file, w) => h('details', null, h('summary', null, `See ${w.name}`), w.note && h('p', { style: 'white-space:pre-wrap;margin-bottom:8px' }, w.note), w.items.map(i => { const e = file.exercises.find(e => e.id === i.ex) ?? ctx.catalog.get(i.ex); return h('p', { style: 'margin-bottom:8px' }, e.name, h('span', { class: 'm', style: 'display:block' }, show.target(i, e.kind))); }));
-  const done = message => { ctx.go('home'); toast(message); };
+  const done = (route, message) => { ctx.go(route); toast(message); };
   function workouts(file) {
     const picked = new Set(file.workouts.keys()), add = button('', () => { if (!picked.size) return toast('Tick at least one workout.'); if (ctx.save(s => importWorkouts(s, file, [...picked].sort((a, b) => a - b)))) { ctx.go('workouts'); toast('Added to your workouts.'); } });
     const count = () => { add.textContent = `Add ${show.plural(picked.size, 'workout')}`; };
@@ -116,14 +116,15 @@ export function importFile(ctx) {
     const today = dayKey(Date.now()), monday = today === mondayOf(today) ? addDays(today, 7) : addDays(mondayOf(today), 7);
     let start = monday;
     const other = h('input', { type: 'date', min: today, value: monday, 'aria-label': 'Start date', hidden: true, style: 'margin-top:10px', onchange: e => { start = e.target.value; } });
-    const apply = asPlan => { if (asPlan && (!start || start < today)) return toast('Choose today or a later date.'); if (ctx.save(s => importProgram(s, file, { start, asPlan }))) done(asPlan ? 'Program added as your plan.' : 'Workouts added.'); };
+    const apply = asPlan => { if (asPlan && (!start || start < today)) return toast('Choose today or a later date.'); if (ctx.save(s => importProgram(s, file, { start, asPlan }))) done(asPlan ? 'home' : 'workouts', asPlan ? 'Program added as your plan.' : 'Workouts saved.'); };
     area.replaceChildren(h('h2', { style: 'font-size:calc(28 * var(--px))' }, file.name), h('p', { class: 'm', style: 'font-size:calc(16 * var(--px));margin-bottom:12px' }, `${file.weeks} week program${file.from ? ' from ' + file.from : ''}`),
       file.message ? h('p', { class: 'card', style: 'white-space:pre-wrap' }, file.message) : '',
+      isUpdate(ctx.state, file) ? h('p', { class: 'card gap' }, 'You already have this program. This version replaces its workouts, including any changes you made to them. Your history stays.') : '',
       h('h2', null, 'Each week'), h('div', { class: 'list' }, file.days.map((d, i) => h('div', { class: 'row' }, DAYS[i], h('span', { class: d === null ? 'm' : 'right' }, d === null ? 'Rest' : file.workouts[d].name)))),
       h('div', { class: 'list gap' }, file.workouts.map(w => inside(file, w))),
       h('h2', null, 'Start on'), seg('Start on', [['today', 'Today'], ['monday', 'Next Monday'], ['other', 'Other day']], 'monday', v => { other.hidden = v !== 'other'; start = v === 'today' ? today : v === 'monday' ? monday : other.value; }), other,
       button('Use as my plan', () => apply(true), 'btn', { style: 'margin-top:20px' }), button('Only save the workouts', () => apply(false), 'btn soft gap'),
-      h('p', { class: 'm gap' }, 'Your workouts and history stay as they are. Your current plan runs until this one starts, and you can switch back in Workouts, My plan.'));
+      h('p', { class: 'm gap' }, 'Your own workouts and history stay as they are. Your current plan runs until this one starts, and you can switch back in Workouts, My plan.'));
   }
   return [
     back('#/settings', 'Settings'), h('h1', null, 'Import a file'),

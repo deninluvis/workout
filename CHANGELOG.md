@@ -1,5 +1,11 @@
 # Change log
 
+## 1.4.0 (2026-12-24)
+
+- Workouts from your trainer have their own section in the Workouts tab, with your trainer's name.
+- When your trainer sends a newer version of a program, it replaces the old one instead of adding copies.
+- Cancelling a workout now also offers to save the sets you did.
+
 ## 1.3.1 (2026-12-24)
 
 - Cancel a workout from any workout screen. It asks twice before anything is deleted.

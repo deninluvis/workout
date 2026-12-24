@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blank } from '../lib/store.js';
+import { blank, checkState } from '../lib/store.js';
 import * as f from '../lib/files.js';
 
 const known = new Set(['bench', 'plank']);
@@ -64,4 +64,34 @@ test('bad files are refused with a reason', () => {
 test('a copied workout is independent', () => {
   const w = wk('a', 'A'), c = f.copyWorkout(w); w.items[0].sets = 9;
   assert.equal(c.items[0].sets, 3); assert.notEqual(c.id, 'a');
+});
+
+test('a program file holds only what the client needs', () => {
+  const s = sender();
+  s.sessions = [{ id: 's', name: 'SecretSession', workoutId: null, start: 1, mins: 5, effort: 'hard', kcal: 9, note: 'SecretNote', items: [] }];
+  s.custom.push({ ...s.custom[0], id: 'c2', name: 'Unused Secret' });
+  const text = f.exportProgram(s, s.programs[0]), d = JSON.parse(text);
+  assert.deepEqual(Object.keys(d).sort(), ['app', 'days', 'exercises', 'from', 'id', 'message', 'name', 'type', 'v', 'weeks', 'workouts']);
+  assert.deepEqual(Object.keys(d.workouts[0]).sort(), ['id', 'items', 'name', 'note']);
+  assert.ok(!text.includes('Secret')); assert.deepEqual(d.exercises.map(e => e.name), ['Band Row']);
+});
+
+test('received workouts remember the trainer, and a newer version replaces the old one', () => {
+  const s = sender(), send = () => f.readFile(f.exportProgram(s, s.programs[0]), known), d = blank();
+  d.workouts = [wk('mine', 'Upper')];
+  f.importProgram(d, send(), { start: '2026-12-28', asPlan: true });
+  const got = d.workouts.filter(w => w.from); assert.equal(got.length, 2);
+  assert.deepEqual([got[0].from.coach, got[0].from.program, got[0].name], ['Sam', 'Beginner', 'Upper (2)']);
+  assert.deepEqual(checkState(d).workouts, d.workouts, 'kept when saved');
+  // the trainer changes one workout, drops one and adds one
+  const p = s.programs[0]; p.workouts[0].items[0].sets = 5; p.workouts[1] = wk('z', 'Legs');
+  assert.equal(f.isUpdate(d, send()), true);
+  f.importProgram(d, send(), { start: '2027-01-04', asPlan: true });
+  assert.deepEqual(d.workouts.map(w => w.name), ['Upper', 'Upper (2)', 'Legs']);
+  assert.equal(d.workouts[1].id, got[0].id, 'same id, so its history stays linked'); assert.equal(d.workouts[1].items[0].sets, 5); assert.equal(d.plan.days[0], got[0].id);
+  // another program, or a file from before 1.4.0, never replaces anything
+  p.id = 'p2'; assert.equal(f.isUpdate(d, send()), false); f.importProgram(d, send(), { asPlan: false }); assert.equal(d.workouts.length, 5);
+  const old = { ...send(), id: '' }; for (const _ of [1, 2]) { assert.equal(f.isUpdate(d, old), false); f.importProgram(d, old, { asPlan: false }); } assert.equal(d.workouts.length, 9);
+  // sharing or copying one does not pass the trainer's name on
+  assert.ok(!f.exportWorkouts(d, d.workouts.map(w => w.id), '').includes('coach')); assert.equal(f.copyWorkout(d.workouts[1]).from, undefined);
 });

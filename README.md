@@ -17,7 +17,7 @@ Everything is stored only on that phone. In **Settings**, tap **Back up everythi
 ## Share workouts
 
 - **Friends:** Settings, Share my workouts, tick some, Make file, then send it.
-- **Trainers:** Settings, Client programs, Create new program, then Send. Your own workouts and plan are not affected, and the client's name is not in the file.
+- **Trainers:** Settings, Client programs, Create new program, then Send. Your own workouts and plan are not affected, and the client's name is not in the file. The file holds only the program and your name, no history or body data. Clients see it in Workouts, under your name. If you change a program, send it again: it replaces the old version.
 - **To use a file you received:** save it to your phone, then Settings, Import a file.
 
 ## For developers
