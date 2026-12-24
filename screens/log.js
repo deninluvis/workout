@@ -216,7 +216,7 @@ function doSet(ctx, a, { item: index, set: i }) {
         const add = button('Add weight', () => { add.replaceWith(step(key, n)); inputs[n].focus(); }, 'link', { style: 'margin-top:8px' });
         return add;
       })),
-    notes(ctx, a),
+    notes(ctx, a), cancel(ctx),
     foot('Set done', done),
   ];
 }
@@ -233,9 +233,20 @@ function resting(ctx, a, next) {
     h('div', { class: 'resting' }, title, left, button('+15 s', () => { setRest(ctx, Math.max(0, (restEnd - Date.now()) / 1000) + 15); tick(); }, 'btn soft small', { style: 'margin:auto' })),
     h('h2', null, 'Next'), h('div', { class: 'list' }, h('div', { class: 'row' }, photo(e), h('div', { class: 'grow' }, `${e.name}, set ${next.set + 1} of ${item.sets.length}`, said && h('div', { class: 'm' }, said)))),
     before && h('div', { class: 'row', style: 'justify-content:flex-start;margin-top:8px' }, h('span', { class: 'm' }, `Last set: ${show.set(before, u)}`), button('Change', () => ctx.go('sets/' + at), 'link')),
+    cancel(ctx),
     foot('Start next set', () => { setRest(ctx, null); ctx.next(); }),
   ];
 }
+
+// Asks twice, because the sets cannot be brought back
+const cancel = ctx => button('Cancel workout', async () => {
+  flush();
+  const n = ctx.state.active.items.reduce((t, i) => t + doneIn(i), 0);
+  if (!(await ask('Cancel this workout?', 'Yes, cancel it', 'Keep going'))) return;
+  if (!(await ask(`Are you sure? ${n ? `${show.plural(n, 'set')} will be deleted and cannot be brought back.` : 'No sets are done yet.'}`, 'Yes, delete it', 'Keep going'))) return;
+  setRest(ctx, null);
+  if (ctx.save(s => { s.active = null; })) { ctx.go('home'); toast('Workout cancelled.'); }
+}, 'btn danger gap');
 
 // Every exercise, to jump around, add one, or stop early
 export function exercises(ctx) {
@@ -254,7 +265,7 @@ export function exercises(ctx) {
     })),
     button('Add exercise', () => addExercise(ctx, active), 'btn gap' + (a.items.length ? ' soft' : '')),
     noteBox(ctx, active, 'Note for next time'),
-    button('Discard workout', async () => { if (await ask('Discard this workout? Its sets are not saved.', 'Discard')) { setRest(ctx, null); ctx.save(s => { s.active = null; }); ctx.go('home'); } }, 'btn danger gap'),
+    cancel(ctx),
     a.items.length > 0 && foot('Finish workout', () => {
       if (!flush()) return;
       if (!ctx.state.active.items.some(doneIn)) return toast('Do at least one set first.');

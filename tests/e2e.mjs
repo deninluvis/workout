@@ -88,9 +88,9 @@ const tests = {
     await p.tab('Workouts'); await p.start('Home push day'); await p.page.getByRole('link', { name: 'All exercises' }).click(); await p.b(/^Dumbbell Bench Press/).click(); await has(p, /Last time: 22.5 kg × 10/);
     assert.equal(await kg.inputValue(), '22.5'); await p.b('More weight').click(); assert.equal(await kg.inputValue(), '25'); await p.shot('05-logging'); await p.b('Set done').click();
     await p.finish(); await has(p, 'Personal best'); await p.b('Save workout').click(); await has(p, 'Latest improvement');
-    // an empty workout can be discarded, but asks first
-    await p.tab('Workouts'); await p.b('Start an empty workout').click(); await p.b('Discard workout').click(); await p.b('Cancel').click(); assert.ok((await state(p)).active);
-    await p.b('Discard workout').click(); await p.b('Discard').click(); await has(p, 'This week'); assert.equal((await state(p)).active, null);
+    // a workout can be cancelled from every screen, but asks twice
+    await p.tab('Workouts'); await p.b('Start an empty workout').click(); await p.b('Cancel workout').click(); await p.b('Keep going').click(); assert.ok((await state(p)).active);
+    await p.b('Cancel workout').click(); await p.b('Yes, cancel it').click(); await p.b('Yes, delete it').click(); await has(p, 'This week'); assert.equal((await state(p)).active, null);
   },
   async 'own exercise, time and cardio'() {
     const p = await person(); await setup(p, 'Alex'); await p.tab('Workouts'); await p.b('Start an empty workout').click();
@@ -182,9 +182,9 @@ const tests = {
   },
   async 'whats new after an update'() {
     const p = await person(), top = async l => (await l.boundingBox()).y; assert.ok(await top(p.b('lb, ft')) < await top(p.page.getByLabel('Weight')), 'units come first'); await setup(p, 'Alex'); await p.page.reload(); await has(p, 'This week'); assert.equal(await p.page.locator('dialog').count(), 0, 'not shown to new people');
-    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.3.0'); await p.shot('17-whats-new'); await p.b('Close').click();
+    await seed(p, s => { delete s.seenVersion; }); await has(p, "What's new", 'Version 1.3.1'); await p.shot('17-whats-new'); await p.b('Close').click();
     await p.page.reload(); await has(p, 'This week'); await p.page.waitForTimeout(200); assert.equal(await p.page.locator('dialog').count(), 0, 'shown once');
-    await p.tab('Settings'); await has(p, 'Version 1.3.0'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
+    await p.tab('Settings'); await has(p, 'Version 1.3.1'); const link = p.page.getByRole('link', { name: /Change log/ }); assert.equal(await link.getAttribute('href'), 'https://github.com/deninluvis/workout/blob/main/CHANGELOG.md');
     await link.scrollIntoViewIfNeeded(); await p.shot('18-version');
   },
   async 'menu stays at the bottom'() {
@@ -230,6 +230,17 @@ const tests = {
     await p.b('Remove Cat Stretch').click(); await p.b('Remove').click(); await has(p, 'All exercises'); await p.b(/^Cat Stretch/).waitFor({ state: 'detached' });
     await p.b('Finish workout').click(); await p.b('Save workout').click(); await has(p, 'This week'); assert.equal((await state(p)).sessions[0].items.length, 7);
   },
+  async 'cancelling a workout asks twice'() {
+    const p = await person(); await setup(p, 'Alex'); await p.tab('Workouts'); await p.start('Full body, no equipment');
+    // on the set screen, with a number still being typed
+    await p.page.locator('main input').first().fill('7'); await p.b('Cancel workout').click(); await p.b('Yes, cancel it').click(); await has(p, 'No sets are done yet.'); await p.b('Keep going').click(); assert.ok((await state(p)).active);
+    await p.b('Set done').click(); await has(p, 'Start next set'); await p.shot('30-cancel-rest');
+    // a quick double tap never gets past the second question
+    await p.b('Cancel workout').click(); await has(p, 'Cancel this workout?'); await p.shot('31-cancel-1'); await p.b('Yes, cancel it').dblclick(); await has(p, '1 set will be deleted'); await p.shot('32-cancel-2'); assert.ok((await state(p)).active);
+    await p.page.keyboard.press('Escape'); assert.ok((await state(p)).active);
+    await p.b('Cancel workout').click(); await p.b('Yes, cancel it').click(); await p.b('Yes, delete it').click(); await has(p, 'Workout cancelled.', 'This week');
+    const s = await state(p); assert.equal(s.active, null); assert.equal(s.sessions.length, 0); await p.page.reload(); await has(p, 'Ready to train?');
+  },
   async 'design rules'() {
     const p = await person(); await setup(p, 'Alex', '75', ''); await has(p, 'Add your height to see your BMI.'); await p.b('Choose a workout').click(); await has(p, 'Common workouts');
     // settings save by themselves, also when leaving with the keyboard open
@@ -249,7 +260,7 @@ const tests = {
     await p.b(/^Filter/).click(); await p.b('Chest').click(); await p.b('No equipment').click(); await p.shot('28-filter'); await p.b(/^Show \d+ exercises/).click(); await has(p, 'Filter: Chest, No equipment');
     for (const n of await p.page.locator('dialog .list .m').allInnerTexts()) assert.match(n, /^Chest, no equipment$/);
     await p.b(/^Sort by/).click(); await p.shot('29-sort'); await p.b('A to Z').click(); await has(p, 'Sort by: A to Z'); const az = await names(); assert.deepEqual(az, [...az].sort());
-    await p.b(/^Filter/).click(); await p.b('Clear filter').click(); assert.equal((await names())[0], '3/4 Sit-Up');
+    await p.b(/^Filter/).click(); await p.b('Clear filter').click(); await has(p, '3/4 Sit-Up'); assert.equal((await names())[0], '3/4 Sit-Up');
     await p.page.goBack(); await p.b(/^Discard/).waitFor({ timeout: 300 }).then(() => p.b(/^Discard/).click()).catch(() => {}); await p.page.reload(); await p.tab('Workouts'); await p.b('Create new workout').click(); await p.b('Add exercise').click(); await has(p, 'Sort by: A to Z');
   },
   async 'large text fits'() {

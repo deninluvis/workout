@@ -1,5 +1,9 @@
 # Change log
 
+## 1.3.1 (2026-12-24)
+
+- Cancel a workout from any workout screen. It asks twice before anything is deleted.
+
 ## 1.3.0 (2026-12-24)
 
 - New Workouts tab: your workouts, common ones and your plan in one place. History moved into Progress.

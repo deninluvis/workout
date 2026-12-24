@@ -22,10 +22,12 @@ export function svg(tag, attrs, ...children) {
 }
 // The one main button of a screen, always in the same place. It ignores taps for a moment after
 // appearing, so a double tap on the screen before does not press it too.
-export function foot(label, onclick, cls = 'btn big') {
-  const b = button(label, () => { if (b.ariaDisabled !== 'true') onclick(); }, cls, { id: 'main-button', 'aria-disabled': 'true' });
+export const foot = (label, onclick, cls = 'btn big') => h('div', { class: 'foot' }, steady(label, onclick, cls, { id: 'main-button' }));
+// Ignores taps for a moment, so a double tap on the button that was here before does not count
+function steady(label, onclick, cls, props) {
+  const b = button(label, () => { if (b.ariaDisabled !== 'true') onclick(); }, cls, { ...props, 'aria-disabled': 'true' });
   setTimeout(() => { b.ariaDisabled = 'false'; }, 350);
-  return h('div', { class: 'foot' }, b);
+  return b;
 }
 const PATHS = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', workouts: 'M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12', progress: 'M4 19V5M4 19h16M7 15l4-4 3 2 5-6',
@@ -103,7 +105,7 @@ export function dialog(title, build, { full = false, dirty = () => false } = {})
 }
 export const ask = (message, yes, no = 'Cancel') => dialog(message, close => [
   h('p', { style: 'font-size:calc(18 * var(--px));margin-bottom:18px' }, message),
-  button(yes, () => close(true)), button(no, () => close(false), 'btn soft gap'),
+  steady(yes, () => close(true)), button(no, () => close(false), 'btn soft gap'),
 ]).then(Boolean);
 
 const shortDate = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
